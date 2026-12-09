@@ -1,0 +1,65 @@
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run npm publish --dry-run instead of publishing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish typebook to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r type-check
+      - run: pnpm lint:components
+      - run: pnpm test
+      - name: Build package
+        working-directory: packages/typebook
+        run: pnpm run package
+      - name: Verify release tag matches package.json version
+        if: github.event_name == 'release'
+        working-directory: packages/typebook
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "$RELEASE_TAG" != "v$PKG_VERSION" ]; then
+            echo "Release tag ($RELEASE_TAG) does not match package.json version (v$PKG_VERSION)"
+            exit 1
+          fi
+      - name: Publish to npm (OIDC Trusted Publishing)
+        working-directory: packages/typebook
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          DIST_TAG="latest"
+          if echo "$PKG_VERSION" | grep -q -- '-alpha\.'; then
+            DIST_TAG="alpha"
+          elif echo "$PKG_VERSION" | grep -q -- '-'; then
+            DIST_TAG="next"
+          fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
+            npm publish --dry-run --provenance --access public --tag "$DIST_TAG"
+          else
+            npm publish --provenance --access public --tag "$DIST_TAG"
+          fi

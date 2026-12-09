@@ -1,0 +1,29 @@
+{
+  "entryPoints": [
+    "../packages/typebook/src/answers.ts",
+    "../packages/typebook/src/configuration.ts",
+    "../packages/typebook/src/build.ts",
+    "../examples/messages/src/reference.ts"
+  ],
+  "tsconfig": "../packages/typebook/tsconfig.json",
+  "readme": "../docs/home.md",
+  "projectDocuments": [
+    "../docs/write-a-guide.md",
+    "../docs/link-to-apis-and-source.md",
+    "../docs/show-code-examples.md",
+    "../docs/explain-particular-lines.md",
+    "../docs/write-a-walkthrough-step.md",
+    "../docs/organize-journeys.md",
+    "../docs/group-related-apis.md",
+    "../docs/reference.md",
+    "../docs/publish-your-docs.md",
+    "../docs/current-architecture.md",
+    "../docs/development.md",
+    "../docs/publishing-this-site.md",
+    "../docs/optimizations.md",
+    "../docs/files-on-demand.md",
+    "../docs/rendering-recipes.md",
+    "../docs/native-compiler.md",
+    "../docs/publication.md"
+  ]
+}

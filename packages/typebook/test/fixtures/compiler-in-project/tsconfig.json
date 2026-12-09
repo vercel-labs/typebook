@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "module": "NodeNext",
+    "target": "ES2024",
+    "types": [],
+    "noEmit": true
+  },
+  "files": ["index.ts"]
+}

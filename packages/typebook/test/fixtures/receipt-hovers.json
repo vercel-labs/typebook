@@ -1,0 +1,259 @@
+{
+  "source": "native TypeScript 7.1.0-beta, maximumHoverLength 12000, verbosity 0 to 4, recorded 2026-11-24T04:20Z: the Receipt specimen (trace, tree, slug, statusOf, openEnvelope) and three controls beside it (pick, openDispatch)",
+  "definitions": [
+    {
+      "address": "index.trace",
+      "authored": "trace(id: string): Receipt",
+      "returnType": {
+        "start": 19,
+        "end": 26
+      },
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "function trace(id: string): Receipt"
+        },
+        {
+          "verbosity": 1,
+          "display": "function trace(id: string): Readonly<{\n    parcel: {\n        readonly id: string;\n        readonly destination: Address;\n    };\n    signedBy: string;\n}>",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 2,
+          "display": "function trace(id: string): Readonly<{\n    parcel: {\n        readonly id: string;\n        readonly destination: {\n            readonly street: string;\n            readonly city: City;\n        };\n    };\n    signedBy: string;\n}>",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 3,
+          "display": "function trace(id: string): Readonly<{\n    parcel: {\n        readonly id: string;\n        readonly destination: {\n            readonly street: string;\n            readonly city: {\n                readonly name: string;\n                readonly region: Region;\n            };\n        };\n    };\n    signedBy: string;\n}>",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 4,
+          "display": "function trace(id: string): Readonly<{\n    parcel: {\n        readonly id: string;\n        readonly destination: {\n            readonly street: string;\n            readonly city: {\n                readonly name: string;\n                readonly region: {\n                    readonly code: string;\n                    readonly name: string;\n                };\n            };\n        };\n    };\n    signedBy: string;\n}>"
+        }
+      ]
+    },
+    {
+      "address": "index.trace:2",
+      "authored": "trace(ids: readonly string[]): readonly Receipt[]",
+      "returnType": {
+        "start": 31,
+        "end": 49
+      },
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "function trace(ids: readonly string[]): readonly Receipt[]"
+        },
+        {
+          "verbosity": 1,
+          "display": "function trace(ids: readonly string[]): readonly Readonly<{\n    parcel: {\n        readonly id: string;\n        readonly destination: Address;\n    };\n    signedBy: string;\n}>[]",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 2,
+          "display": "function trace(ids: readonly string[]): readonly Readonly<{\n    parcel: {\n        readonly id: string;\n        readonly destination: {\n            readonly street: string;\n            readonly city: City;\n        };\n    };\n    signedBy: string;\n}>[]",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 3,
+          "display": "function trace(ids: readonly string[]): readonly Readonly<{\n    parcel: {\n        readonly id: string;\n        readonly destination: {\n            readonly street: string;\n            readonly city: {\n                readonly name: string;\n                readonly region: Region;\n            };\n        };\n    };\n    signedBy: string;\n}>[]",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 4,
+          "display": "function trace(ids: readonly string[]): readonly Readonly<{\n    parcel: {\n        readonly id: string;\n        readonly destination: {\n            readonly street: string;\n            readonly city: {\n                readonly name: string;\n                readonly region: {\n                    readonly code: string;\n                    readonly name: string;\n                };\n            };\n        };\n    };\n    signedBy: string;\n}>[]"
+        }
+      ]
+    },
+    {
+      "address": "index.openEnvelope",
+      "authored": "openEnvelope(id: string): Envelope",
+      "returnType": {
+        "start": 26,
+        "end": 34
+      },
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "function openEnvelope(id: string): Envelope",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 1,
+          "display": "function openEnvelope(id: string): {\n    readonly receipt: Receipt;\n    readonly sealed: boolean;\n}"
+        },
+        {
+          "verbosity": 2,
+          "display": "function openEnvelope(id: string): {\n    readonly receipt: Readonly<{\n        parcel: {\n            readonly id: string;\n            readonly destination: Address;\n        };\n        signedBy: string;\n    }>;\n    readonly sealed: boolean;\n}",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 3,
+          "display": "function openEnvelope(id: string): {\n    readonly receipt: Readonly<{\n        parcel: {\n            readonly id: string;\n            readonly destination: {\n                readonly street: string;\n                readonly city: City;\n            };\n        };\n        signedBy: string;\n    }>;\n    readonly sealed: boolean;\n}",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 4,
+          "display": "function openEnvelope(id: string): {\n    readonly receipt: Readonly<{\n        parcel: {\n            readonly id: string;\n            readonly destination: {\n                readonly street: string;\n                readonly city: {\n                    readonly name: string;\n                    readonly region: Region;\n                };\n            };\n        };\n        signedBy: string;\n    }>;\n    readonly sealed: boolean;\n}",
+          "canIncreaseVerbosity": true
+        }
+      ]
+    },
+    {
+      "address": "more.openDispatch",
+      "authored": "openDispatch(): Dispatch",
+      "returnType": {
+        "start": 16,
+        "end": 24
+      },
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "function openDispatch(): Dispatch",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 1,
+          "display": "function openDispatch(): {\n    readonly sealed: SealedEnvelope;\n}",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 2,
+          "display": "function openDispatch(): {\n    readonly sealed: {\n        readonly envelope: Envelope;\n    };\n}",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 3,
+          "display": "function openDispatch(): {\n    readonly sealed: {\n        readonly envelope: {\n            readonly receipt: Receipt;\n            readonly sealed: boolean;\n        };\n    };\n}"
+        },
+        {
+          "verbosity": 4,
+          "display": "function openDispatch(): {\n    readonly sealed: {\n        readonly envelope: {\n            readonly receipt: Readonly<{\n                parcel: {\n                    readonly id: string;\n                    readonly destination: Address;\n                };\n                signedBy: string;\n            }>;\n            readonly sealed: boolean;\n        };\n    };\n}",
+          "canIncreaseVerbosity": true
+        }
+      ]
+    },
+    {
+      "address": "index.tree",
+      "authored": "tree(): Tree",
+      "returnType": {
+        "start": 8,
+        "end": 12
+      },
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "function tree(): Tree"
+        },
+        {
+          "verbosity": 1,
+          "display": "function tree(): Readonly<{\n    label: string;\n    children: readonly Readonly<...>[];\n}>"
+        },
+        {
+          "verbosity": 2,
+          "display": "function tree(): Readonly<{\n    label: string;\n    children: readonly Readonly<...>[];\n}>"
+        },
+        {
+          "verbosity": 3,
+          "display": "function tree(): Readonly<{\n    label: string;\n    children: readonly Readonly<...>[];\n}>"
+        },
+        {
+          "verbosity": 4,
+          "display": "function tree(): Readonly<{\n    label: string;\n    children: readonly Readonly<...>[];\n}>"
+        }
+      ]
+    },
+    {
+      "address": "more.pick",
+      "authored": "pick(id: string): { readonly id: string; readonly note?: string }",
+      "returnType": {
+        "start": 18,
+        "end": 65
+      },
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "function pick(id: string): {\n    readonly id: string;\n    readonly note?: string;\n}"
+        },
+        {
+          "verbosity": 1,
+          "display": "function pick(id: string): {\n    readonly id: string;\n    readonly note?: string | undefined;\n}"
+        },
+        {
+          "verbosity": 2,
+          "display": "function pick(id: string): {\n    readonly id: string;\n    readonly note?: string | undefined;\n}"
+        },
+        {
+          "verbosity": 3,
+          "display": "function pick(id: string): {\n    readonly id: string;\n    readonly note?: string | undefined;\n}"
+        },
+        {
+          "verbosity": 4,
+          "display": "function pick(id: string): {\n    readonly id: string;\n    readonly note?: string | undefined;\n}"
+        }
+      ]
+    },
+    {
+      "address": "index.statusOf",
+      "authored": "statusOf(id: string): 'open' | 'closed'",
+      "returnType": {
+        "start": 22,
+        "end": 39
+      },
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "function statusOf(id: string): 'open' | 'closed'"
+        },
+        {
+          "verbosity": 1,
+          "display": "function statusOf(id: string): \"closed\" | \"open\""
+        },
+        {
+          "verbosity": 2,
+          "display": "function statusOf(id: string): \"closed\" | \"open\""
+        },
+        {
+          "verbosity": 3,
+          "display": "function statusOf(id: string): \"closed\" | \"open\""
+        },
+        {
+          "verbosity": 4,
+          "display": "function statusOf(id: string): \"closed\" | \"open\""
+        }
+      ]
+    },
+    {
+      "address": "index.slug",
+      "authored": "slug(): `${'a' | 'b'}-x`",
+      "returnType": {
+        "start": 8,
+        "end": 24
+      },
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "function slug(): `${'a' | 'b'}-x`"
+        },
+        {
+          "verbosity": 1,
+          "display": "function slug(): \"a-x\" | \"b-x\""
+        },
+        {
+          "verbosity": 2,
+          "display": "function slug(): \"a-x\" | \"b-x\""
+        },
+        {
+          "verbosity": 3,
+          "display": "function slug(): \"a-x\" | \"b-x\""
+        },
+        {
+          "verbosity": 4,
+          "display": "function slug(): \"a-x\" | \"b-x\""
+        }
+      ]
+    }
+  ]
+}

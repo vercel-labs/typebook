@@ -1,0 +1,13 @@
+{
+  // What the packed package runs. The source needs no Node types, so a build with none proves it.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

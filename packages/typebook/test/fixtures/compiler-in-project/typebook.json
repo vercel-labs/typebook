@@ -1,0 +1,5 @@
+{
+  "name": "Compiler in project",
+  "packageRoot": ".",
+  "typedoc": "typedoc.json"
+}

@@ -1,0 +1,24 @@
+{
+  "categoryOrder": [
+    "Authoring",
+    "Site setup",
+    "How it works",
+    "Implementation API",
+    "Contributing"
+  ],
+  "modules": {
+    "reference": {
+      "Writing messages": [
+        "Message",
+        "introduce",
+        "Author"
+      ]
+    }
+  },
+  "orders": {
+    "Authoring": [
+      "*",
+      "reference"
+    ]
+  }
+}

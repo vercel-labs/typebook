@@ -1,0 +1,5 @@
+[project]
+name = "typebook"
+
+[services.docs]
+command = 'exec pnpm docs:preview --port "$PORT"'

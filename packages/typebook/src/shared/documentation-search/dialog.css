@@ -1,0 +1,64 @@
+:host {
+  font: inherit;
+  color: var(--color-text);
+}
+dialog {
+  box-sizing: border-box;
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 4rem);
+  margin: 2rem auto;
+  padding: 0.75rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--color-background);
+  box-shadow: 0 12px 32px #0003;
+  overscroll-behavior: contain;
+}
+harness-documentation-search {
+  display: block;
+  max-height: calc(100dvh - 8rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #0008;
+}
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem 0;
+  font-size: 0.8rem;
+  color: var(--color-text-aside);
+}
+form {
+  margin: 0;
+}
+a,
+button {
+  color: inherit;
+}
+a {
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+button {
+  font: inherit;
+  border: 0;
+  border-radius: 4px;
+  padding: 0.35rem 0.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+button:hover {
+  background: var(--color-background-secondary);
+}
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}

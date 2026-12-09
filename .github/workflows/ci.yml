@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typebook:
+    name: Typebook workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r type-check
+      # The Lit and custom-element rules for the shared and reader browser code (packages/typebook/oxlint.config.ts).
+      - run: pnpm lint:components
+      # Includes the native-compiler check of API expansion on a generated project and workspace package unit tests.
+      - run: pnpm test
+      - name: Keep a running reader current across dependency installations
+        run: pnpm --filter typebook test:reinstall
+      # Check the syntax-selection contract separately, including its packed archive in a clean directory.
+      - name: Check the packed declaration-selection package
+        run: pnpm --filter @typebook/declaration-selection test:packed
+      # A consumer adopts the packed package of a commit and records its digest.
+      - name: Pack and report the package digest
+        run: |
+          mkdir -p .artifacts/typebook
+          pnpm --filter typebook pack --pack-destination .artifacts/typebook
+          (cd .artifacts/typebook && sha256sum typebook-*.tgz | tee SHA256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typebook-package
+          path: .artifacts/typebook
+          retention-days: 14
+
+  installed-reader:
+    name: Installed engine
+    needs: typebook
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: typebook-package
+          path: .artifacts/typebook
+      - name: Use the packaged dist produced by the checks
+        run: |
+          mkdir -p packages/typebook
+          tar -xzf .artifacts/typebook/typebook-*.tgz -C packages/typebook --strip-components=1 package/dist
+          node packages/typebook/scripts/pack-messages-starter.ts
+      - name: Qualify the downloadable starter with the installed reader
+        run: node packages/typebook/scripts/qualify-messages.ts
+      - name: Qualify hosted type expansion with a nested dependency install
+        run: node packages/typebook/scripts/qualify-hosted.ts
+      - name: Verify required and excluded hosted inputs
+        run: node packages/typebook/scripts/qualify-hosted-manifests.ts packages/typebook/dist/cli.js .local/qualification/manifest-contract
+
+  checks:
+    # Branch-protection aggregator requiring source, installed-package, and browser qualifications to pass.
+    name: Checks
+    if: ${{ always() }}
+    needs: [typebook, installed-reader, reader-browser]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every qualification to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node -e 'process.exit(Object.values(JSON.parse(process.env.RESULTS)).every(job => job.result === "success") ? 0 : 1)'
+
+  # What a reader does in the page: expansion, inspection, search, diffs, a phone's width and themes.
+  reader-browser:
+    name: Browser suite (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - run: pnpm install --frozen-lockfile
+      - name: Use the Ubuntu archive mirror for browser dependencies
+        run: |
+          for source in /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if test -f "$source"; then
+              sudo sed -i 's|azure.archive.ubuntu.com/ubuntu|archive.ubuntu.com/ubuntu|g' "$source"
+            fi
+          done
+      - run: pnpm --filter typebook exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm --filter typebook exec playwright test --project=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: reader-browser-report-${{ matrix.browser }}
+          path: |
+            packages/typebook/playwright-report
+            packages/typebook/test-results
+          retention-days: 7

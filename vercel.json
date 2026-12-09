@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "rm -rf node_modules && npx --yes pnpm@10.26.2 install --frozen-lockfile --config.node-linker=hoisted",
+  "buildCommand": "node tooling/self-hosted-build.ts"
+}

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" role="img" aria-labelledby="title desc">
+<title id="title">One checked generation, two ways to answer</title>
+<desc id="desc">Code and Markdown enter a build that checks source and prepares pages. The browser receives prepared API and guide views. Files questions go to a query service using the same immutable snapshot.</desc>
+<rect width="1000" height="420" fill="#fafbfc" rx="10"/>
+<g font-family="system-ui,sans-serif" fill="#24292e">
+<g font-size="13" font-weight="600" fill="#57606a">
+<text x="28" y="36">AUTHOR</text>
+<text x="305" y="36">BUILD AND PUBLISH</text>
+<text x="738" y="36">READ</text>
+</g>
+<g stroke="#d0d7de" stroke-width="1">
+<path d="M28 50h225M305 50h350M738 50h230"/>
+</g>
+<g font-size="19" font-weight="600">
+<text x="28" y="105">TypeScript + JSDoc</text>
+<text x="28" y="144">Markdown guides</text>
+<text x="305" y="105">Check one source generation</text>
+<text x="738" y="105">Open a page</text>
+</g>
+<g font-size="15">
+<text x="305" y="148">Prepare API and guide views</text>
+<text x="305" y="177">Highlight source + register occurrences</text>
+<text x="305" y="206">Retain the immutable snapshot</text>
+<text x="738" y="148">Read prepared detail</text>
+<text x="738" y="177">Browse source</text>
+</g>
+<g stroke="#57606a" stroke-width="1.4" fill="none">
+<path d="M219 119C250 119 260 99 289 99m-6-4 6 4-6 4M579 99h143m-6-4 6 4-6 4"/>
+</g>
+<path d="M305 232h663" stroke="#d0d7de"/>
+<g fill="#0550ae">
+<text x="305" y="284" font-size="19" font-weight="600">Answer against that snapshot</text>
+<text x="738" y="284" font-size="19" font-weight="600">Inspect an occurrence</text>
+<text x="305" y="317" font-size="15">Reuse answers; render complete views</text>
+<text x="738" y="317" font-size="15">Keep context while unfolding detail</text>
+</g>
+<g stroke="#0550ae" stroke-width="1.4" fill="none">
+<path d="M411 222v37m-4-6 4 6 4-6M722 278H584m6-4-6 4 6 4M587 311H722m-6-4 6 4-6 4"/>
+</g>
+<text x="28" y="389" font-size="14" fill="#57606a">Build time prepares a useful page. Reading time pays for the source questions someone actually asks.</text>
+</g>
+</svg>

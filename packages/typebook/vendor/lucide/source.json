@@ -1,0 +1,25 @@
+{
+  "package": "lucide-static",
+  "version": "1.52.0",
+  "site": {
+    "search": "Search",
+    "panel-left": "PanelLeft",
+    "table-of-contents": "TableOfContents",
+    "sun": "Sun",
+    "moon": "Moon",
+    "monitor": "Monitor",
+    "compass": "Compass",
+    "book-open": "BookOpen",
+    "code-xml": "CodeXml"
+  },
+  "actions": [
+    "chevron-right",
+    "code-xml",
+    "external-link",
+    "minimize-2",
+    "copy",
+    "rotate-ccw",
+    "maximize-2",
+    "link"
+  ]
+}

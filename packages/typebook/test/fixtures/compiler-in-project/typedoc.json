@@ -1,0 +1,5 @@
+{
+  "tsconfig": "tsconfig.json",
+  "entryPoints": ["index.ts"],
+  "readme": "README.md"
+}

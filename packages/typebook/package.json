@@ -1,0 +1,78 @@
+{
+  "name": "typebook",
+  "version": "0.1.0-alpha.0",
+  "license": "Apache-2.0",
+  "description": "A documentation reader for TypeScript projects: API, guides, Getting started and Files, with types that unfold in place.",
+  "keywords": [
+    "typescript",
+    "documentation",
+    "docs",
+    "typebook",
+    "api-reference",
+    "static-site-generator"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vercel-labs/typebook.git",
+    "directory": "packages/typebook"
+  },
+  "homepage": "https://github.com/vercel-labs/typebook",
+  "bugs": {
+    "url": "https://github.com/vercel-labs/typebook/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "typebook": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "node src/main.ts dev ../..",
+    "test": "node --test test/answers.test.ts test/installations.test.ts test/installed-dependencies.test.ts test/frontmatter.test.ts test/urls.test.ts test/guides.test.ts test/guide-imports.test.ts test/messages-grouping.test.ts test/lsp-connection.test.ts test/compiler-server.test.ts test/expansion.test.ts test/expansion-demand.test.ts test/availability-contract.test.ts test/source-inspection-contract.test.ts test/inspection.test.ts test/hover-budget.test.ts test/homes.test.ts test/fragments.test.ts test/reader-protocol.test.ts test/navigation-entry.test.ts test/revision-stream.test.ts test/declaration-source.test.ts test/navigation-tree.test.ts test/byte-range.test.ts test/media-stream-errors.test.ts test/identifiers.test.ts test/examples.test.ts test/nested-project.test.ts test/build.test.ts test/build-input-ownership.test.ts test/build-checked-inputs.test.ts test/build-attempts.test.ts test/configuration-selection.test.ts test/compiler-lifetime.test.ts test/color-theme.test.ts test/source-page.test.ts test/source-occurrence.test.ts test/vercel-output.test.ts test/program-inputs.test.ts test/package-links.test.ts test/image-size.test.ts test/code-panels.test.ts test/code-reflow.test.ts test/file-tree.test.ts test/test-pairs.test.ts test/files-pages.test.ts test/mdx-files.test.ts test/source-boundary.test.ts test/file-inclusion.test.ts test/page-admission.test.ts test/markdown-view.test.ts test/orientation.test.ts test/orientation-identity.test.ts test/orientation-maps.test.ts test/orientation-identity.property.test.ts test/chapter-journeys.test.ts test/navigation-label.test.ts test/authoring.test.ts test/declaration-selection-host.test.ts test/declaration-selection-reader.test.ts test/vendored-assets.test.ts test/component-lint.test.ts test/browser-fixture.test.ts test/member-relationships.test.ts test/callables.test.ts test/inherited-documentation.test.ts test/documentation-routes.test.ts test/row-addresses.test.ts test/legacy-member-links.test.ts test/static-members.property.test.ts test/constructor-contract.property.test.ts test/callable-contract.property.test.ts test/member-documentation-contract.test.ts src/shared/type-inspector/*.test.ts src/shared/expansion-controls/expansion-state.test.ts src/search/*.test.ts src/search/model/*.test.ts src/shared/documentation-search/*.test.ts src/onboarding/*.test.ts",
+    "type-check": "tsc --noEmit",
+    "lint:components": "oxlint src/shared src/reader",
+    "icons:generate": "node scripts/generate-icons.ts",
+    "test:browser": "playwright test",
+    "package": "node scripts/package.ts",
+    "prepack": "node scripts/package.ts",
+    "test:locald": "node --test integration/locald.test.ts",
+    "test:reinstall": "node --test integration/live-installed-dependencies.test.ts"
+  },
+  "dependencies": {
+    "@design-axioms/color": "0.1.0-alpha.1",
+    "markdown-it": "14.3.2",
+    "parse5": "7.3.0",
+    "shiki": "4.1.0",
+    "typescript": "7.1.0-beta",
+    "yaml": "2.9.0"
+  },
+  "devDependencies": {
+    "@design-axioms/layout": "0.1.0-alpha.9",
+    "@playwright/test": "1.64.0",
+    "@typebook/declaration-selection": "workspace:*",
+    "@typebook/json": "workspace:*",
+    "@typebook/prose": "workspace:*",
+    "@types/markdown-it": "14.1.2",
+    "@types/node": "24.10.4",
+    "esbuild": "0.25.12",
+    "eslint-plugin-lit": "2.3.1",
+    "eslint-plugin-wc": "3.1.0",
+    "fast-check": "4.10.2",
+    "fflate": "0.8.3",
+    "fuzzysort": "4.0.2",
+    "lit": "3.3.3",
+    "lucide-static": "1.52.0",
+    "minisearch": "7.2.0",
+    "oxlint": "1.88.0"
+  },
+  "packageManager": "pnpm@10.26.2"
+}

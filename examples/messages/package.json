@@ -1,0 +1,10 @@
+{
+  "name": "messages",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "docs": "typebook dev .",
+    "docs:build": "typebook build . --out .docs-site",
+    "docs:serve": "typebook serve .docs-site"
+  }
+}

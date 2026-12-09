@@ -1,0 +1,80 @@
+:host {
+  all: initial;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color-scheme: var(--code-ui-scheme);
+  color: var(--code-ui-muted);
+  font: 12px/1.5 var(--code-ui-sans);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover:not([aria-disabled='true']) {
+  background: var(--code-ui-soft);
+  color: var(--code-ui-fg);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--code-ui-accent);
+  outline-offset: 2px;
+}
+
+button[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/*
+ * Loading types (types-pending.ts), shown to the left of the level buttons
+ * while a request is outstanding. Collapsed out of flow when empty so no dead
+ * gap sits inside the definition toolbar, appearing after a short delay.
+ */
+:host {
+  --types-pending-delay: 150ms;
+}
+.pending {
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.pending:empty {
+  position: absolute;
+  width: 0;
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.pending:not(:empty) {
+  animation: types-pending-appear 0s var(--types-pending-delay) both;
+}
+@keyframes types-pending-appear {
+  from {
+    visibility: hidden;
+  }
+}

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.artifacts/
+*.tgz
+.local/
+.DS_Store
+*.log
+.vercel/
+.typebook-function-inputs/
+.env*
+.docs-site/
+test-results/
+playwright-report/

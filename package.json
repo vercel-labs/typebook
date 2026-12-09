@@ -1,0 +1,20 @@
+{
+  "name": "typebook-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "packageManager": "pnpm@10.26.2",
+  "scripts": {
+    "test": "pnpm --filter typebook test && pnpm --filter @typebook/declaration-selection test && pnpm --filter @typebook/json test && pnpm --filter @typebook/prose test",
+    "type-check": "pnpm -r type-check",
+    "lint:components": "packages/typebook/node_modules/.bin/oxlint -c packages/typebook/oxlint.config.ts packages/typebook/src/shared packages/typebook/src/reader packages/json/src packages/prose/src",
+    "test:browser": "pnpm --filter typebook test:browser",
+    "docs:build": "node tooling/self-hosted-build.ts --site-only",
+    "docs:preview": "node packages/typebook/src/main.ts dev .",
+    "docs:vercel": "node tooling/self-hosted-build.ts"
+  }
+}

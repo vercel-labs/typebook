@@ -1,0 +1,10 @@
+{
+  "name": "greetings",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "docs": "typebook dev .",
+    "docs:build": "typebook build . --out .docs-site"
+  }
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 350" role="img" aria-labelledby="title desc">
+<title id="title">The new text establishes expansion availability</title>
+<desc id="desc">A simplified Author type gains name and profile fields in the first successor and a handle field in the second. Blue highlights the revealed details. The first successor establishes plus and the second double plus.</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+<path d="M0 0L8 4L0 8" fill="none" stroke="#6e7781" stroke-width="1.3"/>
+</marker>
+</defs>
+<rect width="720" height="350" fill="#fafbfc" rx="10"/>
+<text x="24" y="38" font-family="system-ui,sans-serif" xml:space="preserve" style="white-space:pre" font-size="18" fill="#24292e" font-weight="600">Current view</text>
+<text x="207" y="38" font-family="system-ui,sans-serif" xml:space="preserve" style="white-space:pre" font-size="18" fill="#24292e" font-weight="600">First new view</text>
+<text x="493" y="38" font-family="system-ui,sans-serif" xml:space="preserve" style="white-space:pre" font-size="18" fill="#24292e" font-weight="600">Second new view</text>
+<text x="24" y="136" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="20" fill="#0550ae" font-weight="400">Author</text>
+<path d="M112 130L189 130" fill="none" stroke="#6e7781" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="203" y="102" width="197" height="61" rx="4" fill="#e6f0ff" stroke="none"/>
+<text x="207" y="94" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">{</text>
+<text x="226.2" y="123" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">name: string;</text>
+<text x="226.2" y="152" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">profile: Profile</text>
+<text x="207" y="181" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">}</text>
+<path d="M410 146C444 146 444 176 478 176" fill="none" stroke="#6e7781" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="490" y="132" width="207" height="88" rx="4" fill="#e6f0ff" stroke="none"/>
+<text x="493" y="94" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">{</text>
+<text x="512.2" y="123" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">name: string;</text>
+<text x="512.2" y="152" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">profile: {</text>
+<text x="531.4" y="181" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">handle: string</text>
+<text x="512.2" y="210" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">}</text>
+<text x="493" y="239" font-family="ui-monospace,monospace" xml:space="preserve" style="white-space:pre" font-size="16" fill="#24292e" font-weight="400">}</text>
+<text x="207" y="279" font-family="system-ui,sans-serif" xml:space="preserve" style="white-space:pre" font-size="17" fill="#0550ae" font-weight="600">Establishes +</text>
+<text x="493" y="279" font-family="system-ui,sans-serif" xml:space="preserve" style="white-space:pre" font-size="17" fill="#0550ae" font-weight="600">Establishes ++</text>
+<path d="M207 299L696 299" fill="none" stroke="#6e7781" stroke-width="1.2"/>
+<text x="207" y="327" font-family="system-ui,sans-serif" xml:space="preserve" style="white-space:pre" font-size="16" fill="#57606a" font-weight="400">Request each complete view when the reader opens it.</text>
+</svg>

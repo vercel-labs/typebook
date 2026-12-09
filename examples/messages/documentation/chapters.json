@@ -1,0 +1,9 @@
+{
+  "pages": [
+    {
+      "id": "index",
+      "title": "Introduce a message",
+      "step": "01"
+    }
+  ]
+}

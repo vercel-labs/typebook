@@ -1,0 +1,119 @@
+.documentation-related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em 1.25em;
+  color: var(--color-text-aside, #666);
+  font: inherit;
+  line-height: 1.5;
+  white-space: normal;
+}
+harness-documentation-link {
+  display: contents;
+}
+a.documentation-link,
+.documentation-related .documentation-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  vertical-align: middle;
+  line-height: 1.5;
+  min-height: 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.documentation-related .documentation-breadcrumb {
+  flex-wrap: wrap;
+}
+a.documentation-link {
+  color: var(--color-link, #345da7);
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+a.documentation-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+a.documentation-link-inline {
+  display: inline;
+  vertical-align: baseline;
+  line-height: inherit;
+  min-height: 0;
+}
+a.documentation-link:focus-visible {
+  outline: 2px solid var(--color-link, #345da7);
+  outline-offset: 3px;
+}
+a.documentation-link svg,
+.documentation-related svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  align-self: center;
+  color: var(--color-text-aside, #666);
+}
+.documentation-related .documentation-link code,
+a.documentation-link > code,
+.documentation-related .documentation-breadcrumb code {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-family: var(--font-family-mono, 'Geist Mono', ui-monospace, monospace);
+}
+
+a.documentation-link-inline.documentation-link-with-icon {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.22em;
+  max-inline-size: 100%;
+  white-space: normal;
+}
+a.documentation-link-inline.documentation-link-with-icon > :is(code, span) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+a.documentation-link-inline svg {
+  width: 0.85em;
+  height: 0.85em;
+  margin: 0;
+  align-self: baseline;
+  transform: translateY(0.09em);
+}
+
+a.documentation-link-inline > span {
+  line-height: 1.25;
+}
+a.documentation-link-inline > code {
+  font-size: 0.925em;
+  line-height: 1.25;
+}
+a.documentation-link-inline.documentation-link-with-icon,
+a.documentation-link-inline:not(.documentation-link-with-icon) > code {
+  padding: 0.06em 0.12em;
+  background: color-mix(in srgb, var(--color-link) 6%, transparent);
+  border-radius: 0.2em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+a.documentation-link-inline.documentation-link-with-icon:is(
+    :hover,
+    :focus-visible
+  ),
+a.documentation-link-inline:not(.documentation-link-with-icon):is(
+    :hover,
+    :focus-visible
+  )
+  > code {
+  background: color-mix(in srgb, var(--color-link) 12%, transparent);
+}
+
+.documentation-link-space:has(
+  + harness-documentation-link .documentation-link-with-icon
+) {
+  word-spacing: 0.12em;
+}

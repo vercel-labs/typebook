@@ -1,0 +1,543 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { open, readdir, readFile, stat } from 'node:fs/promises'
+import http from 'node:http'
+import path from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { fileURLToPath } from 'node:url'
+import { Reads } from './answers.ts'
+import { readBuildManifest, readerIdentity, sourcesSinceBuild, type BuildManifest } from './build.ts'
+import { readerColorStylesheet } from './color-theme.ts'
+import { CodeHighlighter } from './highlight.ts'
+import type { PackageSources } from './examples.ts'
+import { answerQuery, queryRoute } from './reader-answers.ts'
+import { CaptureMedia } from './onboarding/capture-media.ts'
+import { DocumentationSite } from './site.ts'
+import { hasInventory, isListed } from './source-files.ts'
+import { SourceTree } from './sources.ts'
+import { relativeUrl } from './urls.ts'
+import { openRevisionStream } from './revision-stream.ts'
+import { settingsFile, settingsPath } from './configuration.ts'
+
+export interface ReaderOptions {
+  readonly root: string
+  /** Documentation settings relative to root; defaults to documentation/typebook.json. */
+  readonly settingsFile?: string | undefined
+  /** A local capture collection holding Getting started's captured media. */
+  readonly mediaRoot?: string | undefined
+  /** Captured media found some other way, as a built site's copies. */
+  readonly captures?: CaptureMedia | undefined
+  /** Built package directories compiled from sources other than the package's rootDir (`dist/reference-host` → `examples/reference-app`). */
+  readonly packageSources?: PackageSources | undefined
+  /** The source revision the project is at, for Files' GitHub links; undefined when it is not known. */
+  readonly revision?: string | undefined
+  /** Write pages for hosting: their sources never change, so they never ask for updates. */
+  readonly fixedSources?: boolean | undefined
+  /**
+   * The files a build published (`BuildManifest.sources.published`). A built
+   * site is served with them, wherever it was copied; otherwise Git's inventory
+   * decides.
+   */
+  readonly published?: readonly string[] | undefined
+  /** Pre-bundled browser assets directory (used by browser-test runs to avoid re-running esbuild per fixture server). */
+  readonly assetsDir?: string | undefined
+}
+
+export interface DevelopmentReaderOptions extends ReaderOptions {
+  readonly port: number
+  readonly host: string
+  /**
+   * A built site to serve while the sources are as it was built from: its
+   * pages and files are sent as written, and inspection, expansion and
+   * updates are answered from the sources. After an edit, pages are the
+   * current ones, as in development.
+   */
+  readonly built?: string | undefined
+}
+
+/**
+ * The answer for a route a static copy of the reader can hold: a page, an
+ * asset, the search catalog or a media file. Inspection, expansion, updates
+ * and events are answered by a running reader.
+ *
+ * A `body` is made by the reader from what it has read: a document, the
+ * search catalog, an asset, a media page. A `file` is sent as it is on disk
+ * when it is sent: a medium of the project, or a capture. The reader holds
+ * nothing of its bytes, so whoever keeps a copy looks at the file again
+ * before relying on it (`buildSiteFrom`).
+ */
+export type StaticAnswer =
+  | { readonly status: 200 | 404; readonly type: string; readonly body: string | Buffer }
+  | { readonly status: 200; readonly type: string; readonly file: string }
+
+/** The sources of one project and the reader over them, without a server. */
+export interface Reader {
+  readonly tree: SourceTree
+  readonly site: DocumentationSite
+  /** `portable` asks for a document as a site that is kept holds it (`DocumentationSite.document`). */
+  readonly staticAnswer: (route: string, options?: { readonly portable?: boolean; readonly reads?: Reads }) => Promise<StaticAnswer | undefined>
+  readonly assetNames: readonly string[]
+}
+
+/** A running development reader: its server, and the sources and site it serves. */
+export interface DevelopmentReader {
+  readonly server: http.Server
+  readonly tree: SourceTree
+  readonly site: DocumentationSite
+  /** Stops serving, then releases the compiler and reports how. */
+  readonly close: () => Promise<void>
+}
+
+const types: Readonly<Record<string, string>> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
+  '.zip': 'application/zip',
+  '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt; charset=utf-8',
+  '.cast': 'application/x-asciicast',
+}
+
+const implementation = path.resolve(import.meta.dirname, '..')
+
+export async function openReader(options: ReaderOptions): Promise<Reader> {
+  const tree = new SourceTree(options.root, {
+    ...(options.published ? { recordedInventory: options.published } : {}),
+    ...(options.settingsFile !== undefined ? { settingsFile: settingsPath(options.settingsFile) } : {}),
+  })
+  // What is published comes from Git, or from the build being served; a reader that cannot tell publishes nothing.
+  if (!hasInventory(tree))
+    throw new Error(
+      `${tree.root} has no Git inventory of its own files, so the reader cannot tell which files it may publish. ` +
+        'Read a Git work tree whose files are tracked or untracked and not ignored, or serve a site built from one.',
+    )
+  const [highlighter, assets] = await Promise.all([
+    CodeHighlighter.create(),
+    options.assetsDir
+      ? readerAssets(options.assetsDir)
+      : existsSync(path.join(implementation, 'src/reader/main.ts'))
+        ? bundleAssets({ sourcemap: true })
+        : readerAssets(options.assetsDir),
+  ])
+  const site = new DocumentationSite(tree, highlighter, {
+    ...(options.captures ? { captures: options.captures } : options.mediaRoot ? { captures: new CaptureMedia(options.mediaRoot) } : {}),
+    ...(options.packageSources ? { packageSources: options.packageSources } : {}),
+    ...(options.revision ? { revision: options.revision } : {}),
+    ...(options.fixedSources ? { fixedSources: true } : {}),
+  })
+
+  async function staticAnswer(route: string, options: { readonly portable?: boolean; readonly reads?: Reads } = {}): Promise<StaticAnswer | undefined> {
+    const reads = options.reads ?? new Reads()
+    // Built when a reader first searches, from the current answers; queries run in the reader's worker.
+    if (route === '_reader/search-catalog')
+      return { status: 200, type: types['.json']!, body: JSON.stringify(await site.caches.search.read('', reads)) }
+    if (route.startsWith('_reader/')) {
+      const asset = assets.get(route.slice('_reader/'.length))
+      return asset && { status: 200, ...asset }
+    }
+    if (route.startsWith('_media/')) {
+      const file = route.slice('_media/'.length)
+      if (!isPublicFile(tree, file, reads)) return undefined
+      const type = types[path.extname(file)] ?? 'application/octet-stream'
+      if (file.endsWith('.html')) {
+        // A media page names other media as `{{media:name}}`, as the original's media pages do.
+        // It is text the reader rewrites, so it is read as the sources' other text is.
+        const text = tree.read(file, reads).text
+        return text === undefined ? undefined : { status: 200, type, body: await withMediaUrls(route, text, reads) }
+      }
+      const absolute = path.join(tree.root, file)
+      return (await isFile(absolute)) ? { status: 200, type, file: absolute } : undefined
+    }
+    if (route.startsWith('_capture/')) {
+      const media = await site.mediaFile(route.slice('_capture/'.length), reads)
+      if (media?.kind !== 'capture') return undefined
+      return { status: 200, type: types[path.extname(media.file)] ?? 'application/octet-stream', file: media.file }
+    }
+    const document = await site.document(route, { ...options, reads })
+    return document && { status: document.status, type: types['.html']!, body: document.html }
+  }
+
+  async function withMediaUrls(from: string, text: string, reads: Reads): Promise<string> {
+    const names = [...new Set([...text.matchAll(/\{\{media:([^}]+)\}\}/g)].map((match) => match[1]!))]
+    const urls = new Map<string, string>()
+    for (const name of names) {
+      const media = await site.mediaFile(name, reads)
+      urls.set(name, relativeUrl(from, media?.kind === 'text' ? `_media/${media.file}` : `_capture/${name}`))
+    }
+    return text.replace(/\{\{media:([^}]+)\}\}/g, (_match, name: string) => urls.get(name)!)
+  }
+
+  return { tree, site, staticAnswer, assetNames: [...assets.keys()].map((name) => `_reader/${name}`) }
+}
+
+/**
+ * Serves the current source state. Each response is computed synchronously from
+ * one revision, so a page, its navigation and its inspection answers never mix
+ * source states. Only the current state is kept; older pages are either still
+ * consistent with it or are offered a coherent update.
+ */
+export async function startDevelopmentReader(options: DevelopmentReaderOptions): Promise<DevelopmentReader> {
+  const manifest = options.built ? await readBuildManifest(options.built) : undefined
+  if (manifest && options.settingsFile !== undefined && settingsPath(options.settingsFile) !== (manifest.settings.settingsFile ?? settingsFile))
+    throw new Error(`${options.built} was built with --config ${manifest.settings.settingsFile ?? settingsFile}; serve uses the same configuration`)
+  // A built site's pages were rendered with its captured media, which it holds.
+  const captures = manifest && builtCaptures(options.built!, manifest)
+  // A built site publishes what its build published; the manifest's checks below see whether its sources still match.
+  const reader = await openReader(manifest ? { ...options, settingsFile: manifest.settings.settingsFile, ...(captures && { captures }), published: manifest.sources.published } : options)
+  const { tree, site } = reader
+  let built: Awaited<ReturnType<typeof builtSite>> | undefined
+  const listeners = new Set<http.ServerResponse>()
+  const lifetime = randomUUID()
+  tree.onChange((change) => {
+    for (const listener of listeners)
+      listener.write(`event: revision\ndata: ${JSON.stringify({ revision: change.revision, inputs: change.inputs })}\n\n`)
+  })
+  const server = http.createServer((request, response) => {
+    void handle(request, response).catch((error: unknown) => {
+      console.error(error)
+      // A response that has already started is terminated rather than given an error body.
+      if (response.headersSent) return void response.destroy()
+      response.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' })
+      response.end(error instanceof Error ? error.stack : String(error))
+    })
+  })
+
+  async function handle(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
+    const url = new URL(request.url ?? '/', 'http://reader')
+    if (url.pathname.length > 1 && url.pathname.endsWith('/')) {
+      const indexRoute = `${decodeURIComponent(url.pathname).replace(/^\/+/, '')}index.html`
+      const candidate =
+        built && tree.revision === built.revision ? await built.answer(indexRoute) : await reader.staticAnswer(indexRoute)
+      if (candidate?.status === 200) {
+        response.writeHead(302, { location: `${url.pathname}index.html${url.search}` })
+        response.end()
+        return
+      }
+    }
+    const route = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html'
+
+    if (route === '_reader/events') {
+      listeners.add(response)
+      openRevisionStream(response, { revision: tree.revision, lifetime }, () => listeners.delete(response))
+      return
+    }
+    const query = queryRoute(route)
+    if (query) {
+      const answer = await answerQuery(site, tree, query, url, request.method ?? 'GET', () => body(request))
+      return json(response, answer.status, answer.value)
+    }
+    if (route === '_reader/work') return json(response, 200, await work(site, tree))
+    // The built site is what readers see until the sources change; its captured media are the build's copies.
+    const answer = built && (tree.revision === built.revision || route.startsWith('_capture/')) ? await built.answer(route) : await reader.staticAnswer(route)
+    if (!answer) return notFound(response)
+    if ('file' in answer) return serveFile(request, response, answer.file, answer.type)
+    // Revalidated on every use, so an edit is seen at once; unchanged, the browser keeps its copy.
+    const etag = `"${createHash('sha256').update(answer.body).digest('base64url').slice(0, 27)}"`
+    if (answer.status === 200 && matches(request, etag)) return void response.writeHead(304, { etag, 'cache-control': 'no-cache' }).end()
+    response.writeHead(answer.status, { 'content-type': answer.type, 'cache-control': 'no-cache', ...(answer.status === 200 && { etag }) })
+    response.end(answer.body)
+  }
+
+  try {
+    built = manifest ? await builtSite(options.built!, manifest, tree, () => site.compiler()) : undefined
+    tree.watch()
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(options.port, options.host, () => {
+        server.off('error', reject)
+        resolve()
+      })
+    })
+  } catch (error) {
+    tree.close()
+    try { await site.close() } catch (release) {
+      throw new AggregateError([error, release], 'Starting the reader failed, and its compiler could not be closed cleanly')
+    }
+    throw error
+  }
+  let closing: Promise<void> | undefined
+  const close = () =>
+    (closing ??= (async () => {
+      for (const listener of listeners) listener.end()
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()))
+      server.closeAllConnections()
+      await closed
+      tree.close()
+      await site.close()
+    })())
+  return { server, tree, site, close }
+}
+
+function builtCaptures(directory: string, manifest: BuildManifest): CaptureMedia {
+  const copies = Object.entries(manifest.files).filter(([route]) => route.startsWith('_capture/'))
+  return CaptureMedia.copies(new Map(copies.map(([route, { sha256 }]) => [sha256, path.join(directory, route)])))
+}
+
+/**
+ * Whether `_media/` may send a project file. The inventory owns selection and
+ * path eligibility; the route does not impose another format restriction.
+ */
+export function isPublicFile(tree: SourceTree, file: string, reads = new Reads()): boolean {
+  return isListed(tree, reads, file)
+}
+
+/**
+ * A built site served as written, while the sources are as it was built
+ * from; anything else would show pages the sources no longer give.
+ */
+async function builtSite(directory: string, manifest: BuildManifest, tree: SourceTree, compiler: () => Promise<{ readonly identity: string }>) {
+  const reader = await readerIdentity()
+  if (manifest.reader.name !== reader.name || manifest.reader.version !== reader.version)
+    throw new Error(`${directory} was built by ${manifest.reader.name} ${manifest.reader.version}; this is ${reader.name} ${reader.version}. Build it again.`)
+  const changed = sourcesSinceBuild(manifest, tree)
+  if (changed.length)
+    throw new Error(`The sources changed since ${directory} was built: ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? `, and ${changed.length - 8} more` : ''}. Build again, or use \`dev\` to read the current sources.`)
+  if ((await compiler()).identity !== manifest.compiler)
+    throw new Error(`${directory} was built with another TypeScript compiler (${manifest.compiler.slice(0, 16)}…). Build it again.`)
+  return {
+    revision: tree.revision,
+    async answer(route: string): Promise<StaticAnswer> {
+      const entry = manifest.files[route]
+      const type = route === '_reader/search-catalog' ? types['.json']! : (types[path.extname(route)] ?? 'application/octet-stream')
+      if (!entry) return { status: 404, type: 'text/plain; charset=utf-8', body: 'Not found' }
+      return { status: 200, type, file: path.join(directory, route) }
+    },
+  }
+}
+
+interface Asset {
+  readonly type: string
+  readonly body: string | Buffer
+}
+
+/**
+ * The reader's browser code, styles and fonts. A development checkout bundles
+ * them from its sources; an installed package holds them as its build wrote them.
+ * An explicit `assetsDir` (used by browser-test runs that bundle once up front)
+ * is read directly like an installed package's `dist/assets`.
+ */
+export async function readerAssets(assetsDir?: string): Promise<Map<string, Asset>> {
+  const assets = new Map<string, Asset>()
+  const directory =
+    assetsDir ??
+    (existsSync(path.join(implementation, 'src/reader/main.ts')) ? undefined : path.join(implementation, 'dist/assets'))
+  if (directory) {
+    for (const name of await assetFiles(directory))
+      assets.set(name, { type: types[path.extname(name)]!, body: await readFile(path.join(directory, name)) })
+    return assets
+  }
+  for (const [name, asset] of await bundleAssets()) assets.set(name, asset)
+  return assets
+}
+
+async function assetFiles(directory: string): Promise<readonly string[]> {
+  return (await readdir(directory, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(directory, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .sort()
+}
+
+/**
+ * The layout package's stylesheet, applying inside a source explorer and nowhere
+ * else. As published, its rules select any element that carries the package's
+ * attributes. A guide can hold examples written with those attributes, and the
+ * guide's author supplies their styles. `:where` keeps each rule's specificity
+ * as published, so the reader's own rules override it as the package describes.
+ */
+async function sourceExplorerLayoutStylesheet(): Promise<string> {
+  // Resolved when a checkout bundles: the installed reader holds the result and not the package.
+  const published = await readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/more.css')), 'utf8')
+  return `:where([data-source-explorer]) {\n${published}}\n`
+}
+
+/**
+ * Core Axiomatic layout rules scoped strictly to `<axiomatic-layout>`, plus
+ * standalone Shell geometry from `@design-axioms/layout/shell.css` scoped to
+ * `.page-layout`, leaving guides and unrelated elements carrying `data-axm`
+ * or `data-axm-mechanical` untouched.
+ */
+async function coreLayoutStylesheet(): Promise<string> {
+  const [published, shell] = await Promise.all([
+    readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/style.css')), 'utf8'),
+    readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/shell.css')), 'utf8'),
+  ])
+  const scopedShell = shell
+    .replaceAll('[data-axm=Shell]', ':where(.page-layout)[data-axm=Shell]')
+    .replaceAll('[data-axm="Shell"]', ':where(.page-layout)[data-axm=Shell]')
+    .replace(/(\[data-axm-mechanical(?:=slot)?\])/g, ':where(.page-layout) > $1')
+  return `:where(axiomatic-layout) {\n${published}}\n${scopedShell}\n`
+}
+
+/**
+ * Inline Switcher layout rules from `@design-axioms/layout/inline.css`, scoped
+ * strictly to `.code-block` so guide prose and authored examples stay isolated.
+ */
+async function inlineLayoutStylesheet(): Promise<string> {
+  const published = await readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/inline.css')), 'utf8')
+  return `:where(.code-block) {\n${published}}\n`
+}
+
+/**
+ * Bundles the browser code from this checkout's sources. Development keeps
+ * inline source maps; a package holds the code without them.
+ */
+export async function bundleAssets(options: { readonly sourcemap: boolean } = { sourcemap: true }): Promise<Map<string, Asset>> {
+  // Only a development checkout has esbuild; an installed reader serves the assets its package holds.
+  const { build } = await import('esbuild')
+  const [bundle, worker, prose] = await Promise.all([
+    build({
+      entryPoints: [path.join(implementation, 'src/reader/main.ts')],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      target: 'es2022',
+      loader: { '.css': 'text' },
+      sourcemap: options.sourcemap && 'inline',
+      // Source map paths are relative to the checkout, wherever the command runs.
+      absWorkingDir: implementation,
+      logLevel: 'warning',
+    }),
+    build({
+      entryPoints: [path.join(implementation, 'src/search/worker.ts')],
+      bundle: true,
+      write: false,
+      format: 'iife',
+      target: 'es2022',
+      sourcemap: options.sourcemap && 'inline',
+      absWorkingDir: implementation,
+      logLevel: 'warning',
+    }),
+    build({
+      entryPoints: [path.join(implementation, 'src/reader/prose-component.ts')],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      target: 'es2022',
+      minify: !options.sourcemap,
+      sourcemap: options.sourcemap && 'inline',
+      absWorkingDir: implementation,
+      logLevel: 'warning',
+    }),
+  ])
+  const fonts = (await readFile(path.join(implementation, 'fonts/style.css'), 'utf8')).replaceAll("url('./", "url('fonts/")
+  const css = [
+    fonts,
+    await readFile(path.join(implementation, 'src/shared/symbol-icon/symbol-icon.css'), 'utf8'),
+    readerColorStylesheet(),
+    await sourceExplorerLayoutStylesheet(),
+    await coreLayoutStylesheet(),
+    await inlineLayoutStylesheet(),
+    await readFile(path.join(implementation, 'src/reader/reader.css'), 'utf8'),
+  ].join('\n')
+  const assets = new Map<string, Asset>([
+    ['prose-diff.js', { type: types['.js']!, body: prose.outputFiles[0]!.text }],
+    ['reader.js', { type: types['.js']!, body: bundle.outputFiles[0]!.text }],
+    ['reader.css', { type: types['.css']!, body: css }],
+    ['search-worker.js', { type: types['.js']!, body: worker.outputFiles[0]!.text }],
+  ])
+  for (const font of ['Geist-Variable.woff2', 'GeistMono-Variable.woff2'])
+    assets.set(`fonts/${font}`, { type: types['.woff2']!, body: await readFile(path.join(implementation, 'fonts', font)) })
+  return assets
+}
+
+async function work(site: DocumentationSite, tree: SourceTree) {
+  return {
+    revision: tree.revision,
+    sources: tree.work,
+    compiler: (await site.compiler()).work,
+    highlighting: site.highlighter.work,
+    caches: Object.fromEntries(Object.values(site.caches).map((cache) => [cache.name, cache.work])),
+  }
+}
+
+async function isFile(file: string): Promise<boolean> {
+  try {
+    return (await stat(file)).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * A file sent as it is, with byte ranges so a video can be played from any point.
+ *
+ * Open before sending headers so an unreadable file returns an error. Keep
+ * metadata and streamed bytes on the same file handle, closing it when the
+ * transfer finishes or fails.
+ */
+async function serveFile(request: http.IncomingMessage, response: http.ServerResponse, file: string, type: string): Promise<void> {
+  const opened = await open(file)
+  try {
+    const { size, mtimeMs } = await opened.stat()
+    // A file is identified by its size and modification time, as static file servers do.
+    const etag = `W/"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`
+    if (matches(request, etag)) return void response.writeHead(304, { etag, 'cache-control': 'no-cache' }).end()
+    const range = byteRange(request.headers.range, size)
+    if (range === 'unsatisfiable') return void response.writeHead(416, { 'content-range': `bytes */${size}` }).end()
+    if (range) {
+      const { start, end } = range
+      response.writeHead(206, { 'content-type': type, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${size}`, 'accept-ranges': 'bytes' })
+    } else {
+      response.writeHead(200, { 'content-type': type, 'content-length': size, 'accept-ranges': 'bytes', 'cache-control': 'no-cache', etag })
+    }
+    // The handle is closed below, on every path, so the stream does not close it.
+    await pipeline(opened.createReadStream({ ...range, autoClose: false }), response).catch((error: unknown) => {
+      // A client that disconnects, as a video player does when it seeks, ends the transfer without a failure.
+      if (!clientDisconnected.has((error as NodeJS.ErrnoException).code)) throw error
+    })
+  } finally {
+    await opened.close()
+  }
+}
+
+/** How `pipeline` reports a response that closed with no error of its own, part way or before the first byte. */
+const clientDisconnected: ReadonlySet<string | undefined> = new Set(['ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_UNABLE_TO_PIPE'])
+
+/** Whether the browser already holds this version (`If-None-Match`, RFC 9110 §13.1.2, weak comparison). */
+function matches(request: http.IncomingMessage, etag: string): boolean {
+  const header = request.headers['if-none-match']
+  if (!header) return false
+  const opaque = (tag: string) => tag.trim().replace(/^W\//, '')
+  return header.split(',').some((tag) => tag.trim() === '*' || opaque(tag) === opaque(etag))
+}
+
+/**
+ * The bytes a single `Range: bytes=…` asks for (RFC 9110 §14.1.2): `a-b`, `a-`,
+ * or the last `n` bytes as `-n`, which is the whole file when `n` is larger.
+ * Undefined when there is no single byte range, so the whole file is sent.
+ */
+export function byteRange(header: string | undefined, size: number): { readonly start: number; readonly end: number } | 'unsatisfiable' | undefined {
+  const range = /^bytes=(\d*)-(\d*)$/.exec(header ?? '')
+  if (!range || (!range[1] && !range[2])) return undefined
+  if (!range[1]) {
+    const suffix = Number(range[2])
+    if (suffix === 0 || size === 0) return 'unsatisfiable'
+    return { start: Math.max(0, size - suffix), end: size - 1 }
+  }
+  const start = Number(range[1])
+  const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+  if (start >= size || start > end) return 'unsatisfiable'
+  return { start, end }
+}
+
+function json(response: http.ServerResponse, status: number, value: unknown): void {
+  response.writeHead(status, { 'content-type': types['.json']!, 'cache-control': 'no-store' })
+  response.end(JSON.stringify(value))
+}
+
+function notFound(response: http.ServerResponse): void {
+  response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+  response.end('Not found')
+}
+
+async function body(request: http.IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = []
+  for await (const chunk of request) chunks.push(chunk as Buffer)
+  return Buffer.concat(chunks).toString('utf8')
+}

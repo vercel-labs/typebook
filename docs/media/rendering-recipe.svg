@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 330" role="img" aria-labelledby="title desc">
+<title id="title">Carry grammar; retain the member</title>
+<desc id="desc">Preparation places a property in a temporary class. The renderer colors that complete source, then retains only the property's range. The compiler is needed only during preparation.</desc>
+<rect width="1000" height="330" fill="#fafbfc" rx="10"/>
+<g font-family="system-ui,sans-serif" fill="#24292e">
+<text x="28" y="40" font-size="18" font-weight="600">1  Prepare the context</text>
+<text x="360" y="40" font-size="18" font-weight="600">2  Color the source</text>
+<text x="700" y="40" font-size="18" font-weight="600">3  Keep the visible span</text>
+<g font-family="ui-monospace,monospace" font-size="15">
+<text x="28" y="104">class Preview {</text>
+<rect x="42" y="116" width="215" height="30" rx="3" fill="#e6f0ff"/>
+<text x="46" y="137">readonly title: string</text>
+<text x="28" y="170">}</text>
+<text x="360" y="104">
+<tspan fill="#cf222e">class </tspan>
+<tspan fill="#8250df">Preview</tspan> {</text>
+<rect x="374" y="116" width="215" height="30" rx="3" fill="#e6f0ff"/>
+<text x="378" y="137">
+<tspan fill="#cf222e">readonly </tspan>
+<tspan fill="#953800">title</tspan>: <tspan fill="#0550ae">string</tspan>
+</text>
+<text x="360" y="170">}</text>
+<rect x="700" y="116" width="215" height="30" rx="3" fill="#e6f0ff"/>
+<text x="708" y="137">
+<tspan fill="#cf222e">readonly </tspan>
+<tspan fill="#953800">title</tspan>: <tspan fill="#0550ae">string</tspan>
+</text>
+</g>
+<g stroke="#6e7781" stroke-width="1.3" fill="none">
+<path d="M269 131h93m-6-4 6 4-6 4M601 131h87m-6-4 6 4-6 4"/>
+<path d="M28 210h278M360 210h614"/>
+</g>
+<g font-size="14" fill="#57606a">
+<text x="28" y="239">Compiler establishes meaning</text>
+<text x="28" y="262">and records text + range.</text>
+<text x="360" y="239">Presentation consumes the recipe.</text>
+<text x="360" y="262">Shiki tokenizes; the range selects what readers see.</text>
+<text x="28" y="306">Blue marks the same 22 characters throughout. The wrapper stays behind the scenes.</text>
+</g>
+</g>
+</svg>

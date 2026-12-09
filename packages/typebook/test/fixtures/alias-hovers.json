@@ -1,0 +1,72 @@
+{
+  "source": ".local/reader/S06/alias-hovers.json (native TypeScript 7.1.0-beta, maximumHoverLength 12000, recorded 2026-11-02T20:26Z)",
+  "declarations": [
+    {
+      "qualifiedName": "Session.SessionOptions",
+      "authored": "type SessionOptions = Readonly<{\n  skillsDirectory?: string | null\n  skillUpdatePolicy?: 'manual' | 'automatic'\n  behavior: ProductBehaviorId\n  composition?: AuthoredComposition\n  execution?: SandboxExecution\n  engine: 'native' | 'pi'\n  workspaceRoot: string\n  directory: string\n  model: string\n  provider: string\n  baseURL: string | null\n  resume: boolean\n  importFile: string | null\n  leafId: string | null\n  importMode: 'native' | 'context' | null\n  browser: boolean\n  preview: Readonly<PreviewConfiguration> | null\n  modelPolicy: ModelControlPolicy | null\n  scripted: Readonly<{\n    steps: readonly ScriptedStep[]\n    delayMs: number\n  }> | null\n}>",
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "type SessionOptions = {\n    readonly skillsDirectory?: string | null;\n    readonly skillUpdatePolicy?: 'manual' | 'automatic';\n    readonly behavior: ProductBehaviorId;\n    readonly composition?: AuthoredComposition;\n    readonly execution?: SandboxExecution;\n    readonly engine: 'native' | 'pi';\n    readonly workspaceRoot: string;\n    readonly directory: string;\n    readonly model: string;\n    readonly provider: string;\n    readonly baseURL: string | null;\n    readonly resume: boolean;\n    readonly importFile: string | null;\n    readonly leafId: string | null;\n    readonly importMode: 'native' | 'context' | null;\n    readonly browser: boolean;\n    readonly preview: Readonly<PreviewConfiguration> | null;\n    readonly modelPolicy: ModelControlPolicy | null;\n    readonly scripted: Readonly<{\n        steps: readonly ScriptedStep[];\n        delayMs: number;\n    }> | null;\n}",
+          "canIncreaseVerbosity": true
+        },
+        {
+          "verbosity": 1,
+          "display": "type SessionOptions = {\n    readonly skillsDirectory?: string | null | undefined;\n    readonly skillUpdatePolicy?: \"automatic\" | \"manual\" | undefined;\n    readonly behavior: \"minimal-v0\" | \"v0\" | \"vanilla-pi\";\n    readonly composition?: Readonly<{\n        id: string;\n        module: string;\n    }> | undefined;\n    readonly execution?: Readonly<{\n        kind: \"vercel-sandbox\";\n        name: string;\n        teamId: string;\n        projectId: string;\n        workspaceRoot: string;\n        previewPort: number;\n    }> | undefined;\n    readonly engine: \"native\" | \"pi\";\n    readonly workspaceRoot: string;\n    readonly directory: string;\n    readonly model: string;\n    readonly provider: string;\n    readonly baseURL: string | null;\n    readonly resume: boolean;\n    readonly importFile: string | null;\n    readonly leafId: string | null;\n    readonly importMode: \"context\" | \"native\" | null;\n    readonly browser: boolean;\n    readonly preview: Readonly<{\n        readonly serviceId: string;\n        readonly agentUrl: string;\n        readonly viewerUrl: string;\n        readonly command: string | null;\n    }> | null;\n    readonly modelPolicy: Readonly<{\n        maxDispatches: number;\n        maxOutputTokens: number;\n        turnTimeoutMs: number;\n        providerTimeoutMs: number;\n        maxRetries: 0;\n        providerFailure?: \"return\" | \"stop\" | undefined;\n        generation?: \"deterministic\" | \"preserve\" | undefined;\n    }> | null;\n    readonly scripted: Readonly<{\n        steps: readonly ({\n            readonly toolName: string;\n            readonly input: Readonly<Record<string, unknown>>;\n        } | {\n            readonly text: string;\n        })[];\n        delayMs: number;\n    }> | null;\n}"
+        },
+        {
+          "verbosity": 2,
+          "display": "type SessionOptions = {\n    readonly skillsDirectory?: string | null | undefined;\n    readonly skillUpdatePolicy?: \"automatic\" | \"manual\" | undefined;\n    readonly behavior: \"minimal-v0\" | \"v0\" | \"vanilla-pi\";\n    readonly composition?: Readonly<{\n        id: string;\n        module: string;\n    }> | undefined;\n    readonly execution?: Readonly<{\n        kind: \"vercel-sandbox\";\n        name: string;\n        teamId: string;\n        projectId: string;\n        workspaceRoot: string;\n        previewPort: number;\n    }> | undefined;\n    readonly engine: \"native\" | \"pi\";\n    readonly workspaceRoot: string;\n    readonly directory: string;\n    readonly model: string;\n    readonly provider: string;\n    readonly baseURL: string | null;\n    readonly resume: boolean;\n    readonly importFile: string | null;\n    readonly leafId: string | null;\n    readonly importMode: \"context\" | \"native\" | null;\n    readonly browser: boolean;\n    readonly preview: Readonly<{\n        readonly serviceId: string;\n        readonly agentUrl: string;\n        readonly viewerUrl: string;\n        readonly command: string | null;\n    }> | null;\n    readonly modelPolicy: Readonly<{\n        maxDispatches: number;\n        maxOutputTokens: number;\n        turnTimeoutMs: number;\n        providerTimeoutMs: number;\n        maxRetries: 0;\n        providerFailure?: \"return\" | \"stop\" | undefined;\n        generation?: \"deterministic\" | \"preserve\" | undefined;\n    }> | null;\n    readonly scripted: Readonly<{\n        steps: readonly ({\n            readonly toolName: string;\n            readonly input: Readonly<Record<string, unknown>>;\n        } | {\n            readonly text: string;\n        })[];\n        delayMs: number;\n    }> | null;\n}"
+        },
+        {
+          "verbosity": 3,
+          "display": "type SessionOptions = {\n    readonly skillsDirectory?: string | null | undefined;\n    readonly skillUpdatePolicy?: \"automatic\" | \"manual\" | undefined;\n    readonly behavior: \"minimal-v0\" | \"v0\" | \"vanilla-pi\";\n    readonly composition?: Readonly<{\n        id: string;\n        module: string;\n    }> | undefined;\n    readonly execution?: Readonly<{\n        kind: \"vercel-sandbox\";\n        name: string;\n        teamId: string;\n        projectId: string;\n        workspaceRoot: string;\n        previewPort: number;\n    }> | undefined;\n    readonly engine: \"native\" | \"pi\";\n    readonly workspaceRoot: string;\n    readonly directory: string;\n    readonly model: string;\n    readonly provider: string;\n    readonly baseURL: string | null;\n    readonly resume: boolean;\n    readonly importFile: string | null;\n    readonly leafId: string | null;\n    readonly importMode: \"context\" | \"native\" | null;\n    readonly browser: boolean;\n    readonly preview: Readonly<{\n        readonly serviceId: string;\n        readonly agentUrl: string;\n        readonly viewerUrl: string;\n        readonly command: string | null;\n    }> | null;\n    readonly modelPolicy: Readonly<{\n        maxDispatches: number;\n        maxOutputTokens: number;\n        turnTimeoutMs: number;\n        providerTimeoutMs: number;\n        maxRetries: 0;\n        providerFailure?: \"return\" | \"stop\" | undefined;\n        generation?: \"deterministic\" | \"preserve\" | undefined;\n    }> | null;\n    readonly scripted: Readonly<{\n        steps: readonly ({\n            readonly toolName: string;\n            readonly input: Readonly<Record<string, unknown>>;\n        } | {\n            readonly text: string;\n        })[];\n        delayMs: number;\n    }> | null;\n}"
+        }
+      ]
+    },
+    {
+      "qualifiedName": "Session.ScriptedStep",
+      "authored": "type ScriptedStep =\n  | {\n      readonly toolName: string\n      readonly input: Readonly<Record<string, unknown>>\n    }\n  | { readonly text: string }",
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "type ScriptedStep = {\n    readonly toolName: string;\n    readonly input: Readonly<Record<string, unknown>>;\n} | {\n    readonly text: string;\n}"
+        },
+        {
+          "verbosity": 1,
+          "display": "type ScriptedStep = {\n    readonly toolName: string;\n    readonly input: Readonly<Record<string, unknown>>;\n} | {\n    readonly text: string;\n}"
+        },
+        {
+          "verbosity": 2,
+          "display": "type ScriptedStep = {\n    readonly toolName: string;\n    readonly input: Readonly<Record<string, unknown>>;\n} | {\n    readonly text: string;\n}"
+        },
+        {
+          "verbosity": 3,
+          "display": "type ScriptedStep = {\n    readonly toolName: string;\n    readonly input: Readonly<Record<string, unknown>>;\n} | {\n    readonly text: string;\n}"
+        }
+      ]
+    },
+    {
+      "qualifiedName": "Session.SandboxExecution",
+      "authored": "type SandboxExecution = Readonly<z.infer<typeof sandboxExecutionSchema>>",
+      "levels": [
+        {
+          "verbosity": 0,
+          "display": "type SandboxExecution = {\n    readonly kind: \"vercel-sandbox\";\n    readonly name: string;\n    readonly teamId: string;\n    readonly projectId: string;\n    readonly workspaceRoot: string;\n    readonly previewPort: number;\n}"
+        },
+        {
+          "verbosity": 1,
+          "display": "type SandboxExecution = {\n    readonly kind: \"vercel-sandbox\";\n    readonly name: string;\n    readonly teamId: string;\n    readonly projectId: string;\n    readonly workspaceRoot: string;\n    readonly previewPort: number;\n}"
+        },
+        {
+          "verbosity": 2,
+          "display": "type SandboxExecution = {\n    readonly kind: \"vercel-sandbox\";\n    readonly name: string;\n    readonly teamId: string;\n    readonly projectId: string;\n    readonly workspaceRoot: string;\n    readonly previewPort: number;\n}"
+        },
+        {
+          "verbosity": 3,
+          "display": "type SandboxExecution = {\n    readonly kind: \"vercel-sandbox\";\n    readonly name: string;\n    readonly teamId: string;\n    readonly projectId: string;\n    readonly workspaceRoot: string;\n    readonly previewPort: number;\n}"
+        }
+      ]
+    }
+  ]
+}

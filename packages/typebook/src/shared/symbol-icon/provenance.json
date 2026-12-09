@@ -1,0 +1,93 @@
+{
+  "module": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "namespace": {
+    "source": "codicons",
+    "icon": "symbol-namespace",
+    "revision": "6b53088f5c55bce7107fb579765364f59cd4ad5d"
+  },
+  "class": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "interface": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "type-alias": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "enum": {
+    "source": "codicons",
+    "icon": "symbol-enum",
+    "revision": "6b53088f5c55bce7107fb579765364f59cd4ad5d"
+  },
+  "enum-member": {
+    "source": "codicons",
+    "icon": "symbol-enum-member",
+    "revision": "6b53088f5c55bce7107fb579765364f59cd4ad5d"
+  },
+  "function": {
+    "source": "material",
+    "icon": "symbol-function",
+    "revision": "34d671c239d85662174c9ebd17e4a5ea8a3624be"
+  },
+  "method": {
+    "source": "material",
+    "icon": "symbol-method",
+    "revision": "34d671c239d85662174c9ebd17e4a5ea8a3624be"
+  },
+  "constructor": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "property": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "field": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "private-field": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "accessor": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "getter": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "setter": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "variable": {
+    "source": "material",
+    "icon": "symbol-variable",
+    "revision": "34d671c239d85662174c9ebd17e4a5ea8a3624be"
+  },
+  "parameter": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "type-parameter": {
+    "source": "codicons",
+    "icon": "symbol-type-parameter",
+    "revision": "6b53088f5c55bce7107fb579765364f59cd4ad5d"
+  },
+  "index-signature": {
+    "source": "Harness",
+    "license": "repository"
+  },
+  "type-literal": {
+    "source": "Harness",
+    "license": "repository"
+  }
+}

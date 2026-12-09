@@ -1,0 +1,24 @@
+{
+  "name": "@typebook/prose",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Bounded prose and prose-diff reader component for Typebook.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./changes": "./src/changes.ts"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@typebook/json": "workspace:*",
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.4",
+    "typescript": "7.1.0-beta"
+  }
+}

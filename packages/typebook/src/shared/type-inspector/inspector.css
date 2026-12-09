@@ -1,0 +1,344 @@
+:host {
+  all: initial;
+  --inspector-gap: 8px;
+  --signature-inline-padding: 14px;
+  display: block;
+  color-scheme: var(--code-ui-scheme);
+  color: var(--code-ui-fg);
+  font: 13px/1.55 var(--code-ui-mono);
+}
+
+:host([popover]) {
+  position: fixed;
+  /* Placed at the name it was shown for. `all: initial` above removes the UA
+     style that anchors a popover to that source; position-anchor's initial value is none. */
+  position-anchor: auto;
+  inset: auto;
+  margin: 0;
+  padding: var(--inspector-gap) 0;
+  border: 0;
+  position-area: block-end span-inline-end;
+  justify-self: start;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline,
+    --below-across,
+    --above-across;
+  width: max-content;
+  max-width: min(
+    calc(
+      var(--inspection-columns) * 1ch + 2 * var(--signature-inline-padding) +
+        2px
+    ),
+    calc(100vw - 24px)
+  );
+  overflow: visible;
+  background: transparent;
+}
+:host([popover]:not(:popover-open)) {
+  display: none;
+}
+/*
+ * A preview that shows its whole type is sized by that type, not by the
+ * formatting budget above: the compiler's displays are not wrapped to it. It
+ * takes the viewport's width when it needs it, and wraps only when even that
+ * is too narrow, so every character stays visible. Prose keeps a reading
+ * measure. A clipped preview keeps the budget; the rest is one Show full type
+ * away.
+ */
+:host([popover]:not([data-clipped])) {
+  max-width: calc(100vw - 24px);
+}
+:host([popover]:not([data-clipped])) .signature :is(pre, code) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+:host([popover]:not([data-clipped])) :is(.context, .documentation > *) {
+  max-inline-size: calc(var(--inspection-columns) * 1ch);
+}
+:host([data-mode='inline']) {
+  --close-size: 28px;
+  margin-block: 12px;
+}
+:host(:focus-visible) .surface {
+  outline: 2px solid var(--code-ui-accent);
+  outline-offset: 2px;
+}
+
+/* When it is wider than either side of the name, it spans the viewport below
+   or above the name, rather than covering it. */
+@position-try --below-across {
+  position-area: block-end span-all;
+  justify-self: center;
+}
+@position-try --above-across {
+  position-area: block-start span-all;
+  justify-self: center;
+}
+
+* {
+  box-sizing: border-box;
+}
+.surface {
+  position: relative;
+  border: 1px solid var(--code-ui-border);
+  border-radius: 4px;
+  background: var(--code-ui-bg);
+}
+:host([popover]) .surface {
+  max-block-size: calc(100dvh - 24px - 2 * var(--inspector-gap));
+  overflow: auto;
+  box-shadow: var(--code-ui-shadow);
+}
+pre,
+code {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  color: inherit;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.signature :is(pre, code) {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+span {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+}
+a {
+  color: var(--code-ui-accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+:is(a, button):focus-visible {
+  outline: 2px solid var(--code-ui-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.signature {
+  display: block;
+  padding: 12px var(--signature-inline-padding);
+  overflow-x: auto;
+}
+/* Without a context label, the signature shares the first row with Close.
+   Leave the button outside the scrollport so the end of a long type stays visible. */
+:host([data-mode='inline']) .signature:first-child {
+  margin-inline-end: calc(var(--inspector-gap) + var(--close-size) + var(--inspector-gap));
+}
+.type-reference {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--code-ui-border);
+  text-underline-offset: 3px;
+}
+.type-reference:is(:hover, :focus-visible) {
+  text-decoration-color: currentColor;
+}
+.preview {
+  max-block-size: 8lh;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 calc(100% - 1lh), transparent);
+}
+
+button {
+  border: 0;
+  background: transparent;
+  color: var(--code-ui-muted);
+  font: inherit;
+  cursor: pointer;
+}
+button:hover {
+  background: var(--code-ui-soft);
+  color: var(--code-ui-fg);
+}
+.close {
+  position: absolute;
+  inset-block-start: var(--inspector-gap);
+  inset-inline-end: var(--inspector-gap);
+  display: grid;
+  place-items: center;
+  width: var(--close-size);
+  height: var(--close-size);
+  padding: 0;
+  border-radius: 4px;
+}
+.close svg {
+  width: 16px;
+  height: 16px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--code-ui-border);
+  font: 12px/1.5 var(--code-ui-sans);
+}
+.actions > :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 4px;
+  color: var(--code-ui-muted);
+  text-decoration: none;
+}
+.actions > :is(button, a):hover {
+  background: var(--code-ui-soft);
+  color: var(--code-ui-fg);
+}
+.actions svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+/*
+ * Loading types (types-pending.ts) as the whole preview while a name's first
+ * answer is outstanding, after a short delay so an answer already at hand shows
+ * nothing. A further level's wait is shown by the level controls themselves.
+ */
+:host {
+  --types-pending-delay: 150ms;
+}
+:host([data-pending]) {
+  animation: types-pending-appear 0s var(--types-pending-delay) both;
+}
+@keyframes types-pending-appear {
+  from {
+    visibility: hidden;
+  }
+}
+:host([data-pending]) .pending {
+  padding: 8px 12px;
+  font: 12px/1.5 var(--code-ui-sans);
+  color: var(--code-ui-muted);
+}
+
+.documentation {
+  padding: 10px 14px;
+  border-top: 1px solid var(--code-ui-border);
+  white-space: normal;
+  font: 13px/1.55 var(--code-ui-sans);
+  color: var(--code-ui-muted);
+}
+.documentation :is(p, ul, ol, pre, blockquote) {
+  margin: 0 0 10px;
+}
+.documentation :is(p, ul, ol, pre, blockquote):last-child {
+  margin-block-end: 0;
+}
+.documentation :is(ul, ol) {
+  padding-inline-start: 20px;
+}
+.documentation li {
+  margin-block: 3px;
+}
+.documentation blockquote {
+  border-inline-start: 2px solid var(--code-ui-border);
+  padding-inline-start: 12px;
+}
+.documentation code {
+  font-family: var(--code-ui-mono);
+}
+.documentation pre {
+  padding: 8px 10px;
+  background: var(--code-ui-soft) !important;
+  border-radius: 4px;
+  font: 12px/1.55 var(--code-ui-mono);
+}
+.type-doc-metadata {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.type-doc-field {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+}
+.type-doc-field > dt {
+  font-size: 12px;
+}
+.type-doc-field > dd {
+  margin: 0;
+  min-width: 0;
+}
+.type-doc-type-parameters {
+  display: block;
+}
+.type-doc-type-parameters > dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.type-doc-parameter {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.type-doc-parameter + .type-doc-parameter {
+  margin-block-start: 6px;
+}
+.type-doc-parameter-name {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--code-ui-soft) !important;
+}
+.type-doc-parameter-description {
+  min-width: 0;
+}
+.type-doc-parameter-description > p:last-child {
+  margin: 0;
+}
+.documentation .type-doc-related {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.type-doc-related li {
+  margin: 0;
+}
+
+.context {
+  padding: 10px 48px 0 14px;
+  color: var(--code-ui-muted);
+  font: 12px/1.5 var(--code-ui-sans);
+}
+.context code {
+  font-family: var(--code-ui-mono);
+}
+.context + .signature {
+  padding-block-start: 6px;
+}
+/* When present, the context label shares the first row with Close. */
+:host([data-mode='inline']) .context {
+  min-block-size: 36px;
+}
+
+.annotation {
+  margin-block-start: 8px;
+  color: var(--code-ui-muted);
+  font: 12px/1.5 var(--code-ui-sans);
+}
+
+/* Added in this reader: says why no further level is offered when a deeper one exists. */
+.limit {
+  margin: 0;
+  padding: 0 14px 10px;
+  color: var(--code-ui-muted);
+  font: 12px/1.5 var(--code-ui-sans);
+}

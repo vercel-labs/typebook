@@ -1,0 +1,22 @@
+{
+  "name": "typebook",
+  "packageRoot": "../packages/typebook",
+  "typedoc": "typedoc.json",
+  "onboarding": "chapters.json",
+  "githubRepository": "vercel-labs/typebook",
+  "documentationRoots": [
+    {
+      "path": "documentation/onboarding",
+      "section": "getting-started",
+      "label": "Getting started",
+      "page": "getting-started/index.html"
+    },
+    {
+      "path": "docs",
+      "section": "api",
+      "label": "Guides",
+      "document": "docs/home.md"
+    }
+  ],
+  "apiCategories": "categories.json"
+}

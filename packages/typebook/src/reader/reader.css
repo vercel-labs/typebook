@@ -1,0 +1,2865 @@
+/* Tokens bind to the solved Axiomatic Color surface on html.surface-page; light-dark() follows color-scheme. */
+:root {
+  /* Overrides @design-axioms/color@0.1.0-alpha.0's hardcoded :root { color-scheme: light; } so System follows the OS. */
+  color-scheme: light dark;
+  --color-background: var(--axm-surface);
+  --color-background-secondary: var(--reader-surface-secondary);
+  --color-accent: var(--axm-border-decorative);
+  --color-text: var(--axm-text-strong);
+  --color-text-aside: var(--axm-text-subtlest);
+  --color-link: var(--axm-text-link, var(--reader-link-accent));
+  --code-ui-scheme: light dark;
+  --code-ui-bg: var(--color-background);
+  --code-ui-fg: var(--color-text);
+  --code-ui-muted: var(--color-text-aside);
+  --code-ui-border: var(--color-accent);
+  --code-ui-soft: var(--color-background-secondary);
+  --code-ui-accent: var(--color-link);
+  --code-ui-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --code-ui-mono: 'Geist Mono', ui-monospace, monospace;
+  --code-ui-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  --space-related: 0.75rem;
+  --space-block: 1.5rem;
+  --space-section: 2.5rem;
+  --text-prose: 0.9375rem;
+  /*
+   * Geist Mono's letters are as tall as Geist's at one size (x-height 530 and cap
+   * height 710 of 1000 in both), and wider. Slightly smaller, a name sits in a
+   * sentence without looking shrunk or stretching its line.
+   */
+  --text-inline-code: 0.95em;
+  /* 70ch prose column matched cleanly to the center track (--axm-prose-max). */
+  --measure-prose: 46rem;
+  --page-max: 84rem;
+  --text-section: 1.25rem;
+  --header-height: 64px;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --code-ui-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --code-ui-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-padding-top: calc(var(--header-height) + 1rem);
+  /* A classic scrollbar's space is kept on short pages too, so the layout stays put between pages. */
+  scrollbar-gutter: stable;
+}
+html.surface-page {
+  /* Suppress @design-axioms/color@0.1.0-alpha.0's 0.3s background transition so theme changes paint together. */
+  transition: none;
+}
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+}
+code,
+pre {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+}
+a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+/* Prose links need a cue before interaction. Keep this default weak enough
+   for components with their own cues (such as reference glyphs) to override. */
+:where(.prose) a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.content a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+:is(a, button, summary):focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 3px;
+}
+.skip-link {
+  position: absolute;
+  inset-inline-start: 1rem;
+  top: -4rem;
+  z-index: 300;
+  padding: 0.5rem 0.75rem;
+  background: var(--color-background);
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+/* Header: one rhythm across every section. */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: var(--header-height);
+  /* The header's edges line up with the page layout's, however wide the window. */
+  padding-inline: max(28px, calc((100% - var(--page-max)) / 2 + 28px));
+  border-bottom: 1px solid var(--color-accent);
+  background: var(--color-background);
+  /* Controls are 32px targets around 18px glyphs; at an edge, the glyph is what aligns. */
+  --control-inset: 7px;
+}
+.header-leading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-inline-end: auto;
+}
+.header-leading > .header-control:first-child {
+  flex: none;
+  margin-inline-start: calc(-1 * var(--control-inset));
+}
+.header-actions {
+  flex: none;
+  margin-inline-end: calc(-1 * var(--control-inset));
+}
+.brand,
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.brand > span:not(.brand-logo) {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.brand-logo-light {
+  display: block;
+}
+.brand-logo-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .brand-logo-light {
+    display: none;
+  }
+  :root:not([data-theme='light']) .brand-logo-dark {
+    display: inline;
+  }
+}
+:root[data-theme='dark'] .brand-logo-light {
+  display: none;
+}
+:root[data-theme='dark'] .brand-logo-dark {
+  display: inline;
+}
+.site-sections {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  white-space: nowrap;
+}
+.section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 6px;
+  color: var(--color-text-aside);
+  font-size: 13px;
+  text-decoration: none;
+}
+.section-link:is(:hover, [aria-current]) {
+  color: var(--color-text);
+}
+.section-link[aria-current] {
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 7px;
+  text-decoration-color: var(--color-text-aside);
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.header-control {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--color-text-aside);
+  background: transparent;
+  cursor: pointer;
+}
+.header-control[hidden] {
+  display: none;
+}
+.header-control:hover {
+  color: var(--color-text);
+  background: var(--color-background-secondary);
+}
+.theme-menu {
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: 0.375rem 0;
+  padding: 0.25rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--color-background);
+  color: var(--color-text);
+  box-shadow: 0 4px 16px #00000014;
+}
+.theme-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.theme-menu button:hover,
+.theme-menu button[aria-pressed='true'] {
+  background: var(--color-background-secondary);
+}
+
+/*
+ * Layout. Core Shell docks the navigation rail and the page outline beside the
+ * content when wide enough; narrower windows disclose them from their header
+ * triggers as native popovers.
+ */
+.page-layout {
+  --axm-prose-min: 37.5rem;
+  --axm-prose-max: var(--measure-prose);
+  --axm-nav-rail: clamp(15rem, 20vw, 16.5rem);
+  --axm-outline-rail: 13.5rem;
+  --axm-shell-gap: 2.25rem;
+  --axm-shell-sticky-top: calc(var(--header-height) + 1.5rem);
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding: 1.5rem 28px 4rem;
+}
+/* Pin 2-col layout to the start edge so switching between 3-col (API/Getting started) and 2-col (Files/Home) never jumps sideways. */
+.page-layout[data-axm='Shell'][data-axm-shell-regions='2'] {
+  justify-content: start;
+}
+.site-menu,
+.page-menu {
+  position: fixed;
+  inset: calc(var(--header-height) + 0.5rem) auto auto 1rem;
+  width: min(21rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - var(--header-height) - 2rem);
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 0.5rem;
+  background: var(--color-background);
+  color: var(--color-text);
+  box-shadow: 0 8px 24px #0002;
+  overflow: auto;
+  font-size: 0.8125rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-accent) transparent;
+}
+.page-menu {
+  inset-inline: auto 1rem;
+}
+.site-menu-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0 0 0.625rem;
+  border-bottom: 1px solid var(--color-accent);
+  color: var(--color-text);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.site-menu-header:has(#collapse-navigation[hidden]) {
+  display: none;
+}
+.page-layout > [data-axm-shell-region][data-axm-shell-state='docked']:not(:popover-open):not([hidden]) {
+  max-height: calc(100dvh - var(--header-height) - 3rem);
+  padding: 0 0.5rem 0 0;
+}
+/* Getting started's package-manager choice sits at the foot of its panel, as in the original. */
+.page-layout > .site-menu[data-axm-shell-state='docked']:not(:popover-open):not([hidden]):has(.reader-settings) {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--header-height) - 3rem);
+}
+/* Frame-0 pre-paint docking rules strictly scoped before Shell sets data-axm-shell-regions. */
+@media (min-width: 932px) {
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) {
+    grid-template-columns: var(--axm-nav-rail) minmax(var(--axm-prose-min), var(--axm-prose-max));
+    justify-content: start;
+  }
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #site-menu:not(:popover-open):not([hidden]) {
+    grid-area: 1 / 1;
+    display: block;
+    position: sticky;
+    inset: auto;
+    inset-block-start: var(--axm-shell-sticky-top);
+    inline-size: auto;
+    max-height: calc(100dvh - var(--header-height) - 3rem);
+    overflow: auto;
+    margin: 0;
+    padding: 0 0.5rem 0 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #site-menu:not(:popover-open):not([hidden]):has(.reader-settings) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - var(--header-height) - 3rem);
+  }
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #content {
+    grid-area: 1 / 2;
+  }
+}
+@media (min-width: 1184px) {
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]):has(> #page-menu:not([hidden])) {
+    grid-template-columns: var(--axm-nav-rail) minmax(var(--axm-prose-min), var(--axm-prose-max)) var(--axm-outline-rail);
+    justify-content: center;
+  }
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #page-menu:not(:popover-open):not([hidden]) {
+    grid-area: 1 / 3;
+    display: block;
+    position: sticky;
+    inset: auto;
+    inset-block-start: var(--axm-shell-sticky-top);
+    inline-size: auto;
+    max-height: calc(100dvh - var(--header-height) - 3rem);
+    overflow: auto;
+    margin: 0;
+    padding: 0 0.5rem 0 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  :root:not([data-navigation-collapsed]) body:has(.page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #page-menu:not([hidden])) .outline-trigger {
+    display: none;
+  }
+}
+@media (min-width: 908px) {
+  :root[data-navigation-collapsed] .page-layout[data-axm='Shell']:not([data-axm-shell-regions]):has(> #page-menu:not([hidden])) {
+    grid-template-columns: minmax(var(--axm-prose-min), var(--axm-prose-max)) var(--axm-outline-rail);
+    justify-content: center;
+  }
+  :root[data-navigation-collapsed] .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #content {
+    grid-area: 1 / 1;
+  }
+  :root[data-navigation-collapsed] .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #page-menu:not(:popover-open):not([hidden]) {
+    grid-area: 1 / 2;
+    display: block;
+    position: sticky;
+    inset: auto;
+    inset-block-start: var(--axm-shell-sticky-top);
+    inline-size: auto;
+    max-height: calc(100dvh - var(--header-height) - 3rem);
+    overflow: auto;
+    margin: 0;
+    padding: 0 0.5rem 0 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  :root[data-navigation-collapsed] body:has(.page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #page-menu:not([hidden])) .outline-trigger {
+    display: none;
+  }
+}
+/* Frame-0 pre-hydration hints for <axiomatic-layout> Switcher/PairList when scripting is enabled; cleared once hydrated. */
+@media (scripting: enabled) {
+  @container (min-width: 36rem) {
+    .file-heading[data-axm='Switcher']:not([data-axm-arrangement]) {
+      flex-direction: row;
+      align-items: center;
+    }
+    .file-heading[data-axm='Switcher']:not([data-axm-arrangement]) > .file-actions[data-axm='Switcher']:not([data-axm-arrangement]) {
+      position: relative;
+      flex-direction: row;
+    }
+    .file-heading[data-axm='Switcher']:not([data-axm-arrangement]) > .file-actions[data-axm='Switcher']:not([data-axm-arrangement])::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: var(--axm-divider-inset);
+      inset-block: 0.1em;
+      inline-size: 1px;
+      background: var(
+        --axm-divider-color,
+        var(--axm-border-decorative, color-mix(in srgb, currentColor 22%, transparent))
+      );
+      pointer-events: none;
+    }
+    .api-index[data-axm='PairList']:not([data-axm-pairs-layout]) {
+      grid-template-columns: max-content minmax(0, 1fr);
+    }
+    .api-index[data-axm='PairList']:not([data-axm-pairs-layout]) > [data-axm-pair-row] {
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      column-gap: inherit;
+      align-items: baseline;
+    }
+    .chapter-nav[data-axm='Switcher'][data-axm-allocation='equal']:not([data-axm-arrangement]):not([hidden]) {
+      display: grid;
+    }
+    .chapter-nav[data-axm='Switcher'][data-axm-allocation='equal']:not([data-axm-arrangement]) > a[rel='next'] {
+      text-align: end;
+    }
+    .chapter-nav[data-axm='Switcher'][data-axm-allocation='equal']:not([data-axm-arrangement]) > a[rel='next'] > small {
+      align-self: flex-end;
+    }
+  }
+}
+/* Progressive enhancements: cross-document View Transitions, smooth details disclosure, and CSS active-anchor highlight. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 100ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    :is(.documentation-tree, .file-tree) details {
+      interpolate-size: allow-keywords;
+    }
+    :is(.documentation-tree, .file-tree) details::details-content {
+      block-size: 0;
+      overflow: clip;
+      transition: block-size 160ms ease, content-visibility 160ms allow-discrete;
+    }
+    :is(.documentation-tree, .file-tree) details[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+.page-outline {
+  scroll-target-group: auto;
+}
+.page-outline li a:target-current {
+  background: var(--color-background-secondary);
+  color: var(--color-link);
+}
+.outline-heading {
+  margin: 0 0 0.75rem;
+  color: var(--color-text);
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .site-sections {
+    display: none;
+  }
+  .site-header {
+    padding-inline: 16px;
+    gap: 16px;
+  }
+  .page-layout {
+    padding-inline: 16px;
+  }
+}
+
+/*
+ * Documentation tree. Every expandable branch uses a compact 14px leading
+ * chevron (`--tree-step` = chevron + gap) and drops a guide line straight
+ * from the chevron centre. Leaf-only lists sit beside their guide line;
+ * mixed lists reserve the chevron column so leaves align with sibling
+ * branches. Full names wrap within the column.
+ */
+.documentation-tree ul,
+.file-tree ul,
+.page-outline ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.documentation-tree {
+  --chevron: 0.875rem;
+  --chevron-gap: 0.125rem;
+  --tree-step: calc(var(--chevron) + var(--chevron-gap));
+  --label-pad: 0.375rem;
+}
+.documentation-tree details > ul {
+  margin-top: 2px;
+  margin-inline-start: calc(var(--chevron) / 2);
+  padding-inline-start: calc(var(--tree-step) - var(--chevron) / 2 - 1px);
+  border-inline-start: 1px solid var(--color-accent);
+}
+.documentation-tree > ul > li {
+  margin-bottom: 0.625rem;
+}
+.documentation-tree > ul > li > details > summary {
+  font-weight: 600;
+}
+/* At the trailing edge of the Documentation header (the original's 1de758b). */
+.site-menu-header #collapse-navigation {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-inline: auto 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-aside);
+  cursor: pointer;
+}
+.site-menu-header #collapse-navigation[hidden] {
+  display: none;
+}
+.site-menu-header #collapse-navigation:disabled {
+  opacity: 0.35;
+  color: var(--color-text-aside);
+  cursor: default;
+}
+.site-menu-header #collapse-navigation:not(:disabled):hover {
+  background: var(--color-background-secondary);
+  color: var(--color-text);
+}
+/* Four pixels of trailing clearance keep the focus ring inside the sidebar. */
+.site-menu-header #collapse-navigation:focus-visible {
+  outline-offset: 2px;
+}
+.documentation-tree summary {
+  display: grid;
+  grid-template-columns: var(--chevron, 0.875rem) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--chevron-gap, 0.125rem);
+  border-radius: 3px;
+  list-style: none;
+  cursor: pointer;
+}
+.documentation-tree summary::-webkit-details-marker,
+.file-tree summary::-webkit-details-marker {
+  display: none;
+}
+.documentation-tree summary > svg {
+  align-self: start;
+  justify-self: center;
+  width: var(--chevron, 0.875rem);
+  height: var(--chevron, 0.875rem);
+  /* Centre the chevron on the first line of its label. */
+  margin-top: calc((1.5em + 0.5rem - var(--chevron, 0.875rem)) / 2);
+  border-radius: 3px;
+  color: var(--color-text-aside);
+  transition: rotate 0.15s ease, color 0.12s ease, background-color 0.12s ease;
+}
+.documentation-tree details[open] > summary > svg {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .documentation-tree summary > svg {
+    transition: none;
+  }
+}
+.documentation-tree li > a,
+.documentation-tree li > span {
+  display: block;
+}
+.documentation-tree ul:has(> li > details) > li > :is(a, span) {
+  margin-inline-start: calc(var(--chevron, 0.875rem) + var(--chevron-gap, 0.125rem));
+}
+/*
+ * A row's label is its link, or its text when it has no page. Only that box has
+ * the row's padding: the text inside a linked label is not padded again, so a
+ * linked branch's label starts where an unlinked one's does.
+ * A name too long for the column breaks between its words (identifierBreaks);
+ * continuation lines hang, so a broken name reads as one entry.
+ */
+.documentation-tree :is(li, summary) > :is(a, span),
+.file-tree-root {
+  padding: 0.25rem var(--label-pad, 0.375rem);
+  border-radius: 3px;
+  color: var(--color-text-aside);
+  line-height: 1.5;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.documentation-tree :is(li, summary) > :is(a, span) {
+  padding-inline-start: calc(var(--label-pad, 0.375rem) + 0.75rem);
+  text-indent: -0.75rem;
+}
+.documentation-tree summary > :is(a, span) {
+  min-width: 0;
+}
+.file-tree-root {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.documentation-tree > ul > li > details > summary > span {
+  color: var(--color-text);
+}
+.documentation-tree a:hover,
+.file-tree-root:hover {
+  background: var(--color-background-secondary);
+}
+.documentation-tree a:not([aria-current='page']):hover,
+.file-tree-root:not([aria-current='page']):hover {
+  color: var(--color-text);
+}
+/* Linked branches separate the link pill from the chevron toggle; unlinked categories toggle as one. */
+.documentation-tree summary:has(> a):hover:not(:has(> a:hover)) > svg {
+  background: var(--color-background-secondary);
+  color: var(--color-text);
+}
+.documentation-tree summary:has(> span):hover > span {
+  background: var(--color-background-secondary);
+}
+.documentation-tree summary:has(> span):hover > svg {
+  color: var(--color-text);
+}
+/* Selection changes colour and background, never weight, so the label keeps its width. */
+.documentation-tree a[aria-current='page'],
+.file-tree-root[aria-current='page'] {
+  background: var(--color-background-secondary);
+  color: var(--color-link);
+}
+.documentation-tree summary:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: -2px;
+}
+/* Declaration names are code because of what they are, wherever the link points. */
+.documentation-tree code,
+.page-outline code {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 0.75rem;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+/*
+ * Files tree, with the original's row geometry (onboarding/style.css .file-tree,
+ * narrowed by files/style.css .files-tree-nav): a directory's row is its chevron,
+ * folder and name; a file's row is its glyph and name, the glyph in the column
+ * where a sibling directory has its chevron. A nested list starts 24px in, its
+ * guide line at its parent's chevron, so a child's first glyph sits under its
+ * parent's folder.
+ */
+.file-tree {
+  --tree-glyph: 16px;
+  --tree-gap: 8px;
+  --tree-inset: 8px;
+}
+.file-tree summary,
+.file-tree-file {
+  display: grid;
+  grid-template-columns: var(--tree-glyph) var(--tree-glyph) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--tree-gap);
+  min-height: 29px;
+  margin-block: 1px;
+  padding-inline: var(--tree-inset);
+  border-radius: 4px;
+}
+.file-tree summary {
+  list-style: none;
+  cursor: pointer;
+}
+.file-tree-file {
+  grid-template-columns: var(--tree-glyph) minmax(0, 1fr);
+}
+.file-tree details > ul {
+  margin-inline-start: calc(var(--tree-inset) + var(--tree-glyph) / 2);
+  padding-inline-start: calc(var(--tree-glyph) / 2 - 1px);
+  border-inline-start: 1px solid var(--color-accent);
+}
+/*
+ * The row glyphs: the original's tree shapes (site/file-tree.ts treeIcons) and the
+ * pinned Lucide chevron-right, drawn as masks in the text colour so each row
+ * carries only an empty span.
+ */
+.tree-icon,
+.file-tree-chevron {
+  display: block;
+  flex: none;
+  width: var(--tree-glyph, 16px);
+  height: var(--tree-glyph, 16px);
+  background: currentColor;
+  color: var(--color-text-aside);
+  mask: var(--glyph) center / 100% 100% no-repeat;
+}
+.tree-icon[data-glyph='folder'] {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z'/></svg>");
+}
+.tree-icon[data-glyph='tests'] {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2'/><path d='M6.453 15h11.094M8.5 2h7'/></svg>");
+}
+/* A documentation root shows its section's glyph (Lucide book-open and compass, as in the header). */
+.tree-icon[data-glyph='api'] {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M12 5v16'/><path d='M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z'/></svg>");
+}
+.tree-icon[data-glyph='guide'] {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><path d='m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z'/></svg>");
+}
+.tree-icon[data-glyph='file'] {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z'/><path d='M14 2v6h6'/></svg>");
+}
+.file-tree-chevron {
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='m9 18 6-6-6-6'/></svg>");
+  transition: rotate 0.15s ease;
+}
+.file-tree details[open] > summary > .file-tree-chevron {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .file-tree-chevron {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .tree-icon,
+  .file-tree-chevron {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+/* Names stay on one line, as in the original; a deep tree scrolls sideways in its panel. */
+.site-menu .file-tree {
+  min-width: max-content;
+}
+.file-tree :is(summary, .file-tree-file) > a {
+  min-width: 0;
+  color: var(--color-text-aside);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.file-tree :is(summary, .file-tree-file) > a code {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+/*
+ * A documentation root's name leads to its documentation (the original's
+ * file-tree-doc-link): it reads as a link, and says it leaves Files.
+ */
+.file-tree :is(summary, .file-tree-file) > a.file-tree-doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-link);
+}
+.tree-doc-hint {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  color: var(--color-text-aside);
+  mask: var(--glyph) center / 100% 100% no-repeat;
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M7 17 17 7M7 7h10v10'/></svg>");
+}
+/* A source with tests says so after its name (the original's file-tree-test-hint). */
+.file-tree a:has(> .tree-test-hint) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tree-test-hint {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  color: var(--color-text-aside);
+  mask: var(--glyph) center / 100% 100% no-repeat;
+  --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2'/><path d='M6.453 15h11.094M8.5 2h7'/></svg>");
+}
+@media (forced-colors: active) {
+  .tree-doc-hint,
+  .tree-test-hint {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+.file-tree :is(summary, .file-tree-file):hover {
+  background: var(--color-background-secondary);
+}
+.file-tree :is(summary, .file-tree-file):hover > a {
+  color: var(--color-text);
+}
+.file-tree summary:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: -2px;
+}
+/*
+ * The current row: colour and background, never weight, so the name keeps its
+ * width. On a test's page its source's row is current (`aria-current="true"`).
+ */
+.file-tree :is(summary, .file-tree-file):has(> a[aria-current]) {
+  background: var(--color-background-secondary);
+}
+.file-tree :is(summary, .file-tree-file) > a[aria-current] {
+  color: var(--color-link);
+}
+/*
+ * A directory without a README lists what it holds as the original's directory
+ * rows (files/style.css .files-directory-content): full-width rows divided by rules.
+ */
+.directory-files {
+  max-width: 900px;
+  margin-block: 0 var(--space-related);
+  padding: 12px 0;
+  border-top: 1px solid var(--color-accent);
+}
+.directory-files ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.directory-files .file-tree-file {
+  min-height: 38px;
+  margin: 0;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--color-accent);
+  border-radius: 0;
+}
+/*
+ * A Files page's heading, as the original's (files/style.css .files-heading): its
+ * path as a breadcrumb ending in its own name, then a rule and its actions. The
+ * full path is the heading for assistive technology.
+ */
+axiomatic-layout {
+  display: block;
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+axiomatic-layout[hidden] {
+  display: none;
+}
+axiomatic-layout:has(> .file-heading) {
+  margin-bottom: 20px;
+}
+.file-heading {
+  min-width: 0;
+  margin-bottom: 20px;
+}
+axiomatic-layout > .file-heading {
+  margin-bottom: 0;
+}
+.file-heading[data-axm-arrangement='row'] {
+  align-items: center;
+}
+.file-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.file-heading .breadcrumb {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+.file-heading .breadcrumb li + li::before {
+  content: '/';
+  margin-right: 6px;
+}
+.file-heading .breadcrumb [aria-current] {
+  color: var(--color-text);
+}
+.file-actions {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.file-document,
+.file-github {
+  color: var(--color-text-aside);
+  text-decoration: none;
+}
+.file-document:is(:hover, :focus-visible),
+.file-github:is(:hover, :focus-visible) {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+.file-document > svg,
+.file-github > svg {
+  display: inline-block;
+  margin-inline-start: 0.3em;
+  vertical-align: -0.18em;
+}
+.file-views,
+.markdown-views {
+  display: flex;
+  gap: 1rem;
+  margin-block: 0 var(--space-related);
+  border-bottom: 1px solid var(--color-accent);
+  font-size: 0.875rem;
+}
+.file-views a,
+.markdown-views button {
+  margin-bottom: -1px;
+  padding: 0.25rem 0.125rem 0.5rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-text-aside);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.file-views a:hover,
+.markdown-views button:hover {
+  color: var(--color-text);
+}
+.file-views a[aria-current='page'],
+.markdown-views button[aria-pressed='true'] {
+  border-bottom-color: currentColor;
+  color: var(--color-text);
+}
+.file-views a:focus-visible,
+.markdown-views button:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+/* Natural line lengths, with short prose endings suggested by navigationLabel. */
+.navigation-label {
+  min-inline-size: 0;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.chapter-list .navigation-label {
+  flex: 1;
+  container: navigation-label / inline-size;
+}
+.page-outline .navigation-label,
+.chapter-nav .navigation-label {
+  display: block;
+  container: navigation-label / inline-size;
+}
+.navigation-ending {
+  /* Inline text keeps the link's underline continuous. */
+  display: inline;
+  white-space: normal;
+}
+/* The label's own measure, after steps/icons/padding, in its own font size. */
+@container navigation-label (inline-size >= 12em) {
+  .navigation-ending {
+    white-space: nowrap;
+  }
+  @supports (wrap-inside: avoid) {
+    .navigation-ending {
+      white-space: normal;
+      wrap-inside: avoid;
+    }
+  }
+}
+.page-outline li a {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.375rem;
+  padding: 0.25rem 0.375rem;
+  border-radius: 3px;
+  color: var(--color-text-aside);
+  text-decoration: none;
+}
+.page-outline li a:not(:has(svg)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.page-outline li a:hover {
+  background: var(--color-background-secondary);
+  color: var(--color-text);
+}
+.page-outline li[data-level='2'] a {
+  padding-inline-start: 1.375rem;
+}
+.page-outline .outline-label > span {
+  display: block;
+  padding: 0.75rem 0.375rem 0.25rem;
+  color: var(--color-text-aside);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* Page content. */
+.content {
+  min-width: 0;
+}
+.page-title {
+  margin-bottom: 1.25rem;
+}
+.page-title h1,
+.prose h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 2.5vw, 2.125rem);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.page-title :is(.breadcrumb, .chapter-eyebrow) + h1 {
+  margin-top: 0.25rem;
+}
+.prose h1 {
+  margin-bottom: var(--space-block);
+}
+.breadcrumb {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-aside);
+  font-size: 0.8125rem;
+}
+/* Parent links are quiet: no underline until the reader points at or focuses them. */
+.breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+  border-radius: 2px;
+}
+.breadcrumb a:is(:hover, :focus-visible) {
+  color: var(--color-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  margin-top: var(--space-related);
+  color: var(--color-text-aside);
+  font-size: 0.875rem;
+}
+.related-icon {
+  display: inline-flex;
+}
+/*
+ * Guide and module prose reads at the body size, as the original's
+ * `.tsd-typography` paragraphs did; the smaller --text-prose belongs to member
+ * and parameter documentation and index summaries (original style.css:225-244).
+ */
+.prose {
+  max-width: var(--measure-prose);
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose :is(p, li) {
+  text-wrap: pretty;
+  line-height: 1.65;
+}
+/* Markdown tables share the prose measure and theme, with room to scan each row. */
+.prose table {
+  width: 100%;
+  margin-block: var(--space-block);
+  border-collapse: collapse;
+  font-size: inherit;
+}
+.prose :is(th, td) {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--color-accent);
+  text-align: start;
+  vertical-align: top;
+}
+.prose th {
+  background: var(--color-background-secondary);
+  font-weight: 600;
+}
+.member .prose,
+.parameters > li .prose,
+.member-section > .prose {
+  font-size: var(--text-prose);
+}
+:is(.member, .parameters > li) .prose :is(p, li) {
+  line-height: 1.7;
+}
+.prose h2,
+.member-section > h2 {
+  margin: var(--space-section) 0 var(--space-related);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.prose h3 {
+  margin: var(--space-block) 0 var(--space-related);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.prose :not(pre) > code {
+  font-size: var(--text-inline-code);
+  /* Wrap at spaces and path separators, never through an identifier. */
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+/*
+ * Getting started reads at the original chapter scale (onboarding/style.css): larger
+ * section headings and body text. Inline code keeps the proportion it has in every guide.
+ */
+.prose.chapter h2 {
+  margin: 2.25rem 0 0.875rem;
+  font-size: 26px;
+  font-weight: 640;
+  letter-spacing: -0.022em;
+}
+.prose.chapter h3 {
+  margin: 1.75rem 0 0.625rem;
+  font-size: 20px;
+  letter-spacing: -0.015em;
+}
+.prose.chapter > :is(p, ul, ol) {
+  font-size: 17px;
+  line-height: 1.7;
+}
+.prose.chapter :is(p, li, td) {
+  font-size-adjust: 0.52;
+}
+.prose.chapter :is(p, li, td) code {
+  font-size-adjust: inherit;
+}
+@media (max-width: 520px) {
+  .prose.chapter h2 {
+    margin-top: 1.875rem;
+    font-size: 24px;
+  }
+  .prose.chapter > :is(p, ul, ol) {
+    font-size: 16px;
+  }
+}
+/* Inline code in prose sits on the code surface, as in the original; links keep their own treatment. */
+.prose :is(p, li, td) > code,
+.prose :is(p, li, td) > [data-package-manager-variant] > code {
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--color-background-secondary);
+}
+.reference {
+  text-decoration: none;
+  white-space: normal;
+  display: inline-flex;
+  align-items: baseline;
+  max-inline-size: 100%;
+}
+.reference > code,
+.reference-label { min-inline-size: 0; }
+/* Keep a leading section glyph closer to its label than to preceding prose. */
+.reference > svg { flex: none; align-self: center; }
+.reference > svg {
+  inline-size: 0.8em;
+  block-size: 0.8em;
+  margin-inline: 0 0.16em;
+}
+/* Give a reference in a sentence breathing room before its glyph. */
+.prose :is(p, li, td) .reference > svg { margin-inline-start: 0.16em; }
+.reference:hover code,
+.reference:hover {
+  text-decoration: underline;
+}
+/*
+ * A callout names its kind beside the original's info glyph; a quotation, such as a
+ * prompt the reader sends, sits on the quiet surface with a rule (onboarding/style.css
+ * .admonition and blockquote).
+ */
+.alert,
+.prose blockquote {
+  margin: 1.5rem 0;
+  padding: 12px 20px;
+  border-inline-start: 3px solid var(--color-accent);
+  border-radius: 0 7px 7px 0;
+  background: var(--color-background-secondary);
+  color: var(--color-text-aside);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.alert {
+  border-inline-start-color: var(--color-link);
+  border-radius: 0 6px 6px 0;
+}
+.prose :is(.alert, blockquote) p {
+  font-size: inherit;
+  line-height: inherit;
+}
+.prose :is(.alert, blockquote) > :first-child {
+  margin-top: 0;
+}
+.prose :is(.alert, blockquote) > :last-child {
+  margin-bottom: 0;
+}
+.alert-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--color-link);
+  font-weight: 650;
+}
+/* A single-paragraph aside reads as one sentence, with its kind alongside it.
+ * Longer structured notes keep the stacked title and body. */
+.alert:has(> .alert-title + p:last-child) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 16px;
+  padding: 10px 16px;
+}
+.alert:has(> .alert-title + p:last-child) > .alert-title {
+  margin: 0;
+  flex: none;
+}
+.alert:has(> .alert-title + p:last-child) > p:last-child {
+  margin: 0;
+  flex: 1 1 auto;
+}
+.alert:has(> .alert-title + p:last-child) .alert-title { gap: 6px; }
+.alert:has(> .alert-title + p:last-child) .alert-title svg { width: 16px; height: 16px; }
+.alert-title svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.application-command {
+  display: inline-block;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  padding: 0.12em 0.42em;
+  border: 1px solid var(--color-accent);
+  border-radius: 3px;
+  background: var(--color-background-secondary);
+  font-size: 0.94em;
+  font-weight: 550;
+}
+.application-command > svg {
+  display: inline-block;
+  inline-size: 0.85em;
+  block-size: 0.85em;
+  margin-inline-end: 0.3em;
+  vertical-align: -0.08em;
+  color: var(--color-text-aside);
+}
+.test-result,
+.prose-diff {
+  margin: 1.5rem 0;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.test-result-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 24px;
+  padding: 14px 18px;
+}
+.test-result-summary > code { overflow-wrap: anywhere; }
+.test-counts { display: flex; gap: 16px; margin-inline-start: auto; font-size: 14px; }
+.test-counts-passed > :first-child { color: light-dark(#267339, #77d28e); }
+.test-counts-failed > :last-child { color: light-dark(#b5232a, #ff9398); }
+.test-counts { color: var(--color-text-aside); }
+.code-actions .test-counts { font-size: 12px; gap: 12px; flex-wrap: wrap; }
+.test-result figcaption { padding: 0 18px 14px; color: var(--color-text-aside); font-size: 14px; }
+.test-result figcaption > :last-child { margin-bottom: 0; }
+.diff-controls { display: flex; padding: 8px 12px; border-bottom: 1px solid var(--color-accent); }
+/* One choice among a few, as the package-manager control at the foot of Getting started's navigation. */
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--color-background-secondary);
+}
+.segmented button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-aside);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.segmented button:hover { color: var(--color-text); }
+.segmented button[aria-pressed='true'] {
+  background: var(--color-background);
+  color: var(--color-text);
+  box-shadow: 0 1px 3px #0002;
+}
+.prose-diff typebook-prose {
+  padding: 18px;
+  font: inherit;
+  --typebook-evidence-scheme: var(--code-ui-scheme);
+  --typebook-evidence-fg: var(--color-text);
+  --typebook-evidence-muted: var(--color-text-aside);
+  --typebook-evidence-bg: var(--color-background);
+  --typebook-evidence-surface: var(--color-background-secondary);
+  --typebook-evidence-border: var(--color-accent);
+  --typebook-evidence-font: var(--code-ui-sans);
+  --typebook-evidence-mono: var(--code-ui-mono);
+}
+.diff-original { padding: 10px 18px; border-top: 1px solid var(--color-accent); font-size: 13px; }
+.diff-original summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; color: var(--color-text-aside); }
+.diff-original summary::-webkit-details-marker { display: none; }
+.diff-original summary > svg { flex: none; }
+.diff-original[open] summary > svg { rotate: 90deg; }
+.diff-original > pre { margin: 12px 0 4px; font-size: 13px; line-height: 1.65; }
+[data-source-mode] { display: none; }
+[data-diff-mode='changes'] [data-source-mode='changes'],
+[data-diff-mode='before'] [data-source-mode='before'],
+[data-diff-mode='after'] [data-source-mode='after'] { display: block; }
+.diff-source-line { display: block; padding-inline: 24px 8px; text-indent: -16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-source-sign { display: inline-block; width: 16px; text-indent: 0; user-select: none; }
+.diff-source-line[data-change='added'] { background: light-dark(#edf5ee, #183524); color: light-dark(#205c30, #a5e3b4); }
+.diff-source-line[data-change='removed'] { background: light-dark(#fbeeee, #402326); color: light-dark(#942b32, #f4b4b8); }
+.diff-original pre,
+.prose-diff > typebook-prose > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.segmented button:focus-visible,
+.diff-original summary:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+.expandable-image {
+  display: grid;
+  gap: 0.5rem;
+}
+.expandable-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.expand-image,
+.image-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--color-background);
+  color: var(--color-text-aside);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.expand-image { justify-self: end; }
+.expand-image:hover,
+.image-dialog-close:hover {
+  background: var(--color-background-secondary);
+  color: var(--color-text);
+}
+.image-dialog-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+.image-dialog-close { min-height: 32px; }
+.image-dialog-close svg { width: 16px; height: 16px; }
+.image-dialog {
+  /* A viewBox-only SVG has no intrinsic width for a shrink-to-fit dialog. */
+  width: min(96vw, 80rem);
+  max-width: min(96vw, 80rem);
+  max-height: 96dvh;
+  padding: 1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-background);
+}
+.image-dialog img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+.image-dialog::backdrop {
+  background: #0008;
+}
+
+/* Highlighted code: TextMate tokens carry both theme colors. */
+.highlighted span[style] {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+}
+.highlighted a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+.highlighted a span[style] {
+  color: inherit;
+}
+.highlighted a:hover {
+  text-decoration: underline;
+}
+/*
+ * A code panel, as in the original (code/code-blocks.css): its header inside the
+ * panel names the code (language, package-manager choice or excerpted file) and
+ * keeps Copy in view.
+ */
+.code-block {
+  position: relative;
+  margin-block: var(--space-related);
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-background-secondary);
+  overflow: hidden;
+}
+.code-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  box-sizing: border-box;
+  min-block-size: 44px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-accent);
+  background: var(--color-background);
+  color: var(--color-text-aside);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.code-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+.code-actions .code-source > svg {
+  flex: none;
+  margin: 0;
+  inline-size: 16px;
+  block-size: 16px;
+}
+.code-actions .code-source code {
+  font-size: 1em;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-actions .code-source,
+.code-actions .code-source a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+.code-actions a.code-source:hover,
+.code-actions .code-source a:hover { text-decoration: underline; }
+.code-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-inline-start: auto;
+}
+.code-source-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 4px;
+  color: inherit;
+}
+.code-source-open:hover { background: var(--color-background-secondary); text-decoration: none; }
+.code-source-open:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+.code-source-open svg { margin: 0; }
+.code-actions .tree-icon { flex: none; }
+.copy-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 28px;
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--color-accent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.copy-code:hover {
+  color: var(--color-text);
+  background: var(--color-background-secondary);
+}
+.copy-code:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+/* Code shares the original's compact reading size: 0.8125rem with room between lines. */
+.code-block pre,
+.source-listing pre {
+  margin: 0;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.code-block pre {
+  padding: 12px 16px 16px;
+}
+/* Layer 1 (0-JS hanging-indent) & Layer 2 (Wadler-Lindig inline-Switcher) for guide code blocks. */
+.code-block > pre.highlighted {
+  position: relative;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.code-block > pre.highlighted:not(.has-import-fold) > code {
+  display: block;
+}
+.wl-l {
+  display: inline-block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  vertical-align: top;
+}
+:where(.wl-l:not(.code-callout-line):not(:has([data-axm-inline='group'][data-axm-inline-state='break'])):not(:has(> .code-emphasis))),
+:where(.wl-l:not(.code-callout-line):not(:has([data-axm-inline='group'][data-axm-inline-state='break'])) > .code-emphasis) {
+  --wrap-indent: min(var(--wl-cont, 0ch), 50%);
+  padding-inline-start: var(--wrap-indent);
+  text-indent: calc(min(var(--wl-lead, 0ch), 50%) - var(--wrap-indent));
+}
+:where(.wl-l:not(.code-callout-line):not(:has([data-axm-inline='group'][data-axm-inline-state='break'])) .wl-indent) {
+  font-size: 0;
+  white-space: pre;
+}
+.code-block > pre.highlighted .code-callout-line,
+.code-block > pre.highlighted .code-emphasis {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* A note of what an excerpt leaves out: read, and found by a search, but neither selected nor copied as code. */
+.code-omission {
+  color: var(--color-text-aside);
+  font-style: italic;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/*
+ * A command a reader runs carries the shell's prompt. The prompt is drawn, so it is
+ * never selected or copied; what a command printed is quieter than the command.
+ */
+.shell-command::before,
+.shell-continuation::before {
+  content: '$ ';
+  color: var(--color-text-aside);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.shell-continuation::before { content: '> '; }
+.shell-output { color: var(--color-text-aside); }
+.code-emphasis {
+  display: inline-block;
+  min-inline-size: 100%;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--color-link) 8%, transparent);
+  box-shadow: -3px 0 var(--color-link);
+}
+/* A source file's frame holds its Copy above the code, as the original's source frame. */
+.source-listing {
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--color-background-secondary);
+}
+.source-listing > .code-actions {
+  justify-content: flex-end;
+}
+.source-listing pre {
+  padding: 8px 1.25rem 1rem;
+}
+.code-type-help {
+  margin-top: 0.5rem;
+  color: var(--color-text-aside);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* Checked examples use the same content edges as source excerpts. */
+.prose .checked-example { margin: var(--space-block) 0; }
+
+/* API definition: the compact definition with its reading controls in the chrome. */
+.declaration {
+  margin-block: var(--space-related) var(--space-section);
+}
+.definition {
+  position: relative;
+  display: block;
+  border-radius: 4px;
+  background: var(--color-background-secondary);
+}
+.definition-controls {
+  position: absolute;
+  z-index: 2;
+  right: 0.5rem;
+  top: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--color-background-secondary);
+}
+.definition-controls:is(:hover, :focus-within) {
+  border-color: var(--color-accent);
+  background: var(--color-background);
+}
+/* Where the signature's glyphs would run under the controls, they head the definition instead (definition-layout.ts). */
+.definition[data-controls-layout='header'] .definition-body {
+  padding-top: var(--definition-controls-space);
+}
+.expansion-controls:not([hidden]) {
+  display: flex;
+  align-items: center;
+}
+.expansion-status,
+.copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.expansion-limit[data-ended] {
+  color: var(--color-text);
+}
+.definition-action {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-aside);
+  cursor: pointer;
+}
+.definition-action[hidden] {
+  display: none;
+}
+.definition-action:hover,
+.source-control:has(:popover-open) > button {
+  background: var(--color-accent);
+  color: var(--color-text);
+}
+.copy-definition[data-copied='true'] {
+  color: var(--color-link);
+}
+.source-control {
+  position: relative;
+  display: inline-flex;
+}
+.source-popover {
+  position: fixed;
+  inset: auto;
+  position-area: block-end span-inline-start;
+  justify-self: end;
+  position-try-fallbacks: flip-block, flip-inline;
+  margin: 0.375rem 0;
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: var(--space-related) 1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--color-background);
+  color: var(--color-text-aside);
+  box-shadow: 0 4px 16px #00000014;
+  font-size: 0.8125rem;
+}
+.source-popover a,
+.source-popover .installed-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.definition-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+}
+.definition-symbol {
+  color: var(--color-text-aside);
+}
+/* Added in this reader: why no further level is offered, as the inspector says it. */
+.expansion-limit {
+  margin: -0.5rem 0 0;
+  padding: 0 1.25rem 0.75rem;
+  color: var(--color-text-aside);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.signature {
+  margin: 0;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.summary + .declaration {
+  margin-top: var(--space-block);
+}
+:is(.member-section, .overload-documentation) .parameters {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:is(.member-section, .overload-documentation) .parameters > li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: 0.25rem 0.5rem;
+  align-items: start;
+  margin-block: 0.5rem;
+}
+:is(.member-section, .overload-documentation) .parameters > li > .prose {
+  grid-column: 2;
+}
+.parameter-signature {
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+/* One compact row per member: its kind icon, then the member as written. */
+.member-section .members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member-section .member {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  column-gap: 0.5rem;
+  align-items: start;
+  padding-block: 0.375rem;
+  border-top: 1px solid var(--color-accent);
+  scroll-margin-top: calc(var(--header-height) + 1rem);
+}
+.member-section .member:first-child {
+  border-top: 0;
+}
+/*
+ * A row's kind glyph is centred on the first line of the code beside it: its box
+ * is one line of that code tall, at the code's own size and line height.
+ */
+.row-icon {
+  display: flex;
+  align-items: center;
+  block-size: 1lh;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: var(--color-text-aside);
+}
+.member-anchor {
+  display: block;
+  scroll-margin-top: calc(var(--header-height) + 1rem);
+}
+.member-signature {
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+/* Keep the method's return display and its controls together, above its own documentation. */
+.method-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+}
+.method-reading > .definition-body {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+}
+.method-reading .signature {
+  white-space: pre-wrap;
+}
+.method-reading > .expansion-controls {
+  margin-inline-start: auto;
+}
+.method-reading > .expansion-limit {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+}
+/* Where a member comes from and what it implements: quieter than the signature it follows. */
+.member-relationships {
+  grid-column: 2;
+  margin: 0.125rem 0 0;
+  color: var(--color-text-aside);
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.member-relationships code {
+  font-size: inherit;
+}
+.member-section .member > .prose {
+  grid-column: 2;
+  margin-top: 0.25rem;
+}
+.member-section .member > .prose > :first-child {
+  margin-top: 0;
+}
+.member-section .member > .prose > :last-child {
+  margin-bottom: 0;
+}
+.member:target,
+.member:has(> .member-anchor:target) {
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+  border-radius: 4px;
+  background: light-dark(#fff8c5, #3b3520);
+}
+/*
+ * A row's legacy address is an empty named anchor at the row's start, outside
+ * the row's grid. A link that still says it lands where a link to the row
+ * lands, the row's own padding above it, and marks the row as that link does.
+ */
+.member > .member-anchor {
+  position: absolute;
+  scroll-margin-top: calc(var(--header-height) + 1rem + 0.375rem);
+}
+/*
+ * A signature's row (a method's or a constructor's) holds what a callable's
+ * page says: under its signature its parameters, return and examples, each
+ * under a small label, then where it is written. A constructor's long
+ * signature keeps the line breaks its layout gave it.
+ */
+.construction-access {
+  max-width: var(--measure-prose);
+  margin: 0 0 0.5rem;
+  color: var(--color-text-aside);
+  font-size: var(--text-prose);
+  line-height: 1.7;
+}
+.construction-access code {
+  font-size: 0.8125rem;
+}
+.constructor-signature {
+  white-space: pre-wrap;
+}
+.callable-parts {
+  grid-column: 2;
+  min-width: 0;
+}
+.member-part {
+  margin: 0.625rem 0 0.125rem;
+  color: var(--color-text-aside);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.65;
+}
+:is(.callable-parts, .overload-documentation) .prose > :first-child {
+  margin-top: 0;
+}
+:is(.callable-parts, .overload-documentation) .prose > :last-child {
+  margin-bottom: 0;
+}
+/* What a method's implementation says of all its overloads, in a row that names the method before them. */
+.member-introduction > .member-signature {
+  font-weight: 600;
+}
+/*
+ * A function's overloads: each is a definition with its own summary and
+ * parts beneath it, set apart from the next and in from the definition's edge.
+ */
+.declaration.overload + .declaration.overload {
+  margin-top: var(--space-section);
+}
+.overload-documentation {
+  margin-top: var(--space-related);
+  padding-inline: 1.25rem;
+}
+.overload-documentation > .prose {
+  font-size: var(--text-prose);
+}
+.overload-documentation .callable-parts > p {
+  margin: 0.25rem 0;
+}
+/*
+ * What an ancestor says of a method that says nothing itself: the ancestor's
+ * rows, set in from the row that shows them and marked along their edge.
+ */
+.member-section .inherited-documentation {
+  margin-top: 0.25rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--color-accent);
+}
+.member-source {
+  margin: 0.5rem 0 0;
+  color: var(--color-text-aside);
+  font-size: 0.75rem;
+  line-height: 1.65;
+}
+.member-source a,
+.member-source .installed-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: inherit;
+}
+.member-source code {
+  font-size: inherit;
+}
+/*
+ * Module index: one row per entry, its name and what it is for; core PairList
+ * aligns keys and summaries in two subgrid columns when space permits and
+ * stacks atomically when narrower.
+ */
+axiomatic-layout:has(> .api-index) {
+  margin-top: 0.75rem;
+}
+.api-index {
+  --axm-gap-block: 0.75rem;
+  --axm-gap-inline: 1.25rem;
+  row-gap: 0;
+}
+.api-index-entry {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--color-accent);
+  scroll-margin-top: calc(var(--header-height) + 1rem);
+}
+.api-index-entry > dt {
+  display: flex;
+  align-items: start;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.api-index-entry > dt > a:first-child {
+  display: inline-grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  column-gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.api-index-entry > dt code {
+  font-weight: 500;
+}
+/* A guide reads as a guide: proportional type, with the API reference glyph. */
+.guide-entry > dt > a:first-child > span:last-child {
+  font-size: 0.875rem;
+}
+.api-index-entry > dd {
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+.api-index-entry > dd > :first-child {
+  margin-top: 0;
+}
+.api-index-entry > dd > :last-child {
+  margin-bottom: 0;
+}
+.api-index-entry:target,
+.supporting-name:target,
+.section-name:target {
+  background: light-dark(#fff8c5, #3b3520);
+}
+.api-index-entry:target {
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+  border-radius: 4px;
+}
+
+/* A permalink appears beside what it names when the reader points at or focuses it. */
+.permalink {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.25rem;
+  block-size: 1lh;
+  color: var(--color-text-aside);
+  opacity: 0;
+}
+.permalink svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+:is(.api-index-entry, h2):is(:hover, :focus-within) .permalink,
+.permalink:focus-visible {
+  opacity: 1;
+}
+.permalink:hover {
+  color: var(--color-link);
+}
+
+/* Definitions presented on another declaration's page, and authored @page sections. */
+.supporting-types {
+  margin-top: var(--space-section);
+  padding-top: var(--space-block);
+  border-top: 1px solid var(--color-accent);
+}
+.supporting-type + .supporting-type,
+.reference-section + .reference-section {
+  margin-top: var(--space-section);
+}
+.supporting-name,
+.section-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 var(--space-related);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  scroll-margin-top: calc(var(--header-height) + 1rem);
+}
+.supporting-name > svg,
+.section-name > svg {
+  color: var(--color-text-aside);
+}
+.supporting-name code,
+.section-name code {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.supporting-type .member-section,
+.reference-section .member-section {
+  margin-top: var(--space-related);
+}
+
+/* Source pages: native line destinations. Each row is one line, empty ones included. */
+.source-line {
+  display: block;
+  min-height: 1lh;
+  scroll-margin-top: calc(var(--header-height) + 2rem);
+}
+.source-line:target {
+  background: light-dark(#fff8c5, #3b3520);
+}
+.line-number {
+  display: inline-block;
+  width: 3.5em;
+  padding-inline-end: 1em;
+  color: var(--color-text-aside);
+  text-align: right;
+  text-decoration: none;
+  user-select: none;
+}
+.page-title h1 code {
+  font-size: 0.8em;
+}
+.placeholder {
+  color: var(--color-text-aside);
+}
+
+/* An update the reader chose not to apply automatically. */
+.reader-update:not([hidden]) {
+  position: fixed;
+  inset-block-end: 1.25rem;
+  inset-inline: 0;
+  z-index: 250;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin-inline: auto;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-background);
+  box-shadow: 0 6px 24px #0002;
+  font-size: 0.875rem;
+}
+.reader-update button {
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--color-background-secondary);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Getting started: the chapter's place, its media and its commands. */
+.chapter-eyebrow {
+  margin: 0 0 0.5rem;
+  color: var(--color-text-aside);
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+}
+axiomatic-layout:has(> .chapter-nav) {
+  margin: 2rem 0 1rem;
+}
+.chapter-nav {
+  margin: 2rem 0 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-accent);
+}
+.chapter-nav:not([data-axm]) {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+axiomatic-layout > .chapter-nav {
+  margin: 0;
+}
+.chapter-nav[data-axm='Switcher'] {
+  --axm-start-measure: 24ch;
+}
+.chapter-nav a {
+  color: var(--color-text);
+  text-align: start;
+  text-decoration: none;
+}
+.chapter-nav a:not([data-axm]) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-inline-size: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+}
+.chapter-nav[data-axm-arrangement='row'] > a[rel='next'] {
+  text-align: end;
+}
+.chapter-nav[data-axm-arrangement='row'] > a[rel='next'] > small {
+  align-self: flex-end;
+}
+.chapter-nav a:hover {
+  border-color: var(--color-link);
+}
+.chapter-nav small {
+  color: var(--color-text-aside);
+}
+/*
+ * Getting started's journeys. The current journey heads its chapters in their
+ * type and inset, so its name and theirs share a left edge; its button opens the
+ * journeys beneath it.
+ */
+.journey-picker {
+  /* The menu sizes to its content, so it uses pretty without containment. */
+  text-wrap: pretty;
+  margin: 0 0 0.5rem;
+  padding: 0 0 0.5rem;
+  border-bottom: 1px solid var(--color-accent);
+}
+.journey-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.35rem 0.4rem;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.journey-trigger svg {
+  flex: none;
+  color: var(--color-text-aside);
+  transform: rotate(90deg);
+}
+.journey-trigger:hover,
+.journey-picker:has(.journey-menu:popover-open) .journey-trigger {
+  background: var(--color-background-secondary);
+}
+.journey-menu {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  min-width: anchor-size(width);
+  margin: 0.25rem 0;
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--color-background);
+  color: var(--color-text);
+  box-shadow: 0 4px 16px #00000014;
+}
+.journey-menu a {
+  display: block;
+  padding: 0.375rem 0.75rem;
+  border-radius: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+.journey-menu a:hover,
+.journey-menu a[aria-current='true'] {
+  background: var(--color-background-secondary);
+}
+.journey-menu a[aria-current='true'] {
+  font-weight: 600;
+}
+/* Both sit against a clipping edge: the panel's, and the menu's own. */
+.journey-trigger:focus-visible,
+.journey-menu a:focus-visible {
+  outline-offset: -2px;
+}
+.chapter-list ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.chapter-list a {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.35rem 0.4rem;
+  border-radius: 3px;
+  color: var(--color-text-aside);
+  text-decoration: none;
+}
+.chapter-list a[aria-current='page'] {
+  color: var(--color-text);
+  background: var(--color-background-secondary);
+}
+.chapter-list .step {
+  flex: none;
+  min-width: 2.5em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-aside);
+}
+.prose figure.demo,
+.prose figure.setup-figure,
+.prose figure.source-excerpt {
+  margin: 1.5rem 0;
+}
+.prose figure video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+}
+/* The player page fills the frame; the frame keeps the recording's 3:2 terminal at any width (original style.css). */
+.prose figure iframe.terminal-recording {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  border: 0;
+  border-radius: 8px;
+}
+.prose figcaption {
+  margin-top: 0.5rem;
+  color: var(--color-text-aside);
+  font-size: 0.9rem;
+}
+.media-unavailable {
+  padding: 1rem 1.25rem;
+  border: 1px dashed var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-background-secondary);
+  color: var(--color-text-aside);
+  font-size: 0.9rem;
+}
+.media-unavailable p {
+  margin: 0.25rem 0;
+}
+.setup-capture {
+  position: relative;
+}
+.setup-capture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.annotation-number {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-link);
+  color: var(--color-background);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.setup-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.annotation-legend {
+  padding: 0;
+  list-style: none;
+}
+.annotation-legend li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+}
+.source-excerpt + p {
+  color: inherit;
+}
+/*
+ * The pnpm/npm choice, from the original's onboarding/style.css: tabs in a command's
+ * header, and a segmented control at the foot of Getting started's navigation.
+ * The page's choice is styled from the root, so a stored choice shows before scripts run.
+ */
+.package-manager-tabs {
+  display: inline-flex;
+  gap: 8px;
+}
+.package-manager-tabs button {
+  padding: 3px 4px 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-aside);
+  font: inherit;
+  cursor: pointer;
+}
+.package-manager-tabs button:hover {
+  color: var(--color-link);
+}
+.package-manager-tabs button:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 3px;
+}
+:root:not([data-package-manager='npm']) .package-manager-tabs [data-package-manager-choice='pnpm'],
+:root[data-package-manager='npm'] .package-manager-tabs [data-package-manager-choice='npm'] {
+  color: var(--color-link);
+  border-bottom-color: currentColor;
+}
+.site-menu [data-reader-part='navigation']:has(> .reader-settings) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.reader-settings {
+  margin-top: auto;
+  padding-top: 1.5rem;
+}
+.reader-settings .package-manager-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--color-background-secondary);
+}
+.reader-settings .package-manager-tabs button {
+  flex: 1;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.reader-settings .package-manager-tabs button:hover {
+  color: var(--color-text);
+}
+:root:not([data-package-manager='npm']) .reader-settings [data-package-manager-choice='pnpm'],
+:root[data-package-manager='npm'] .reader-settings [data-package-manager-choice='npm'] {
+  color: var(--color-text);
+  background: var(--color-background);
+  box-shadow: 0 1px 3px #0002;
+}
+:root:not([data-package-manager='npm']) [data-package-manager-variant='npm'],
+:root[data-package-manager='npm'] [data-package-manager-variant='pnpm'] {
+  display: none;
+}
+
+/*
+ * Screenshot targets and the prose that names them (the original's
+ * figure-annotation presentation). A target is a box over the screenshot at its
+ * authored percentages, numbered and colored like the prose link that points to
+ * it; following either one brings the other into view and highlights it.
+ */
+.prose a.figure-annotation {
+  --annotation-surface: color-mix(in srgb, var(--annotation-color) 10%, var(--color-background));
+  color: var(--annotation-color);
+  border: 2px solid var(--annotation-color);
+  border-radius: 4px;
+  text-decoration: none;
+  box-sizing: border-box;
+  scroll-margin-block: 15rem;
+  outline: var(--annotation-outline-width, 0px) solid var(--annotation-color);
+  outline-offset: -3px;
+}
+.prose a.figure-annotation.inline {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: baseline;
+  padding: 0.1em 0.25em;
+  background: var(--annotation-surface);
+  font-weight: 600;
+  line-height: 1.35;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.prose .figure-annotation-number {
+  display: inline-grid;
+  place-items: center;
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 50%;
+  color: white;
+  background: var(--annotation-color);
+  font: 700 0.8em/1 'Geist', system-ui, sans-serif;
+  vertical-align: 0.08em;
+}
+.prose .figure-annotation.inline .figure-annotation-number {
+  margin-inline-end: 0.3em;
+}
+.prose a.figure-annotation.region {
+  position: absolute;
+  display: block;
+  box-shadow: 0 0 0 1px white;
+}
+.prose .figure-annotation.region .figure-annotation-number {
+  position: absolute;
+  left: -28px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: 2px solid white;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+.prose a.figure-annotation:is(:hover, :focus-visible, :target) {
+  --annotation-outline-width: 3px;
+}
+.prose a.figure-annotation.region:is(:hover, :focus-visible, :target) {
+  background: color-mix(in srgb, var(--annotation-color) 12%, transparent);
+}
+@media (forced-colors: active) {
+  .prose a.figure-annotation {
+    border-color: LinkText;
+  }
+  .prose .figure-annotation-number {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* A name in source the reader can inspect. */
+.inspectable {
+  border-radius: 2px;
+  cursor: help;
+}
+.inspectable:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: color-mix(in srgb, var(--color-link) 14%, transparent);
+}
+.inspectable:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 1px;
+}
+
+/* Authored instructions read as prose while Copy retains their source bytes. */
+.code-prose pre.highlighted { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Authored source lists use the same rows and file glyphs as Files. */
+.source-file-list { margin: 1.5rem 0; border: 1px solid var(--color-accent); border-radius: 8px; }
+.source-file-list figcaption { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--color-accent); font-size: 13px; overflow-wrap: anywhere; }
+.prose .source-file-list ul { list-style: none; margin: 0; padding: 8px 16px; }
+.prose .source-file-list li { margin: 0; padding: 3px 0; }
+.source-file-list .file-tree-file { display: flex; align-items: center; gap: 8px; }
+.source-file-list .file-tree-file a { min-inline-size: 0; }
+.source-file-list code { background: none; padding: 0; }
+
+/* Identity and actions share one header; several files add a web-native file row below it. */
+.source-explorer { overflow: clip; min-inline-size: 0; anchor-scope: --source-picker-row; }
+.source-explorer > .code-actions { gap: 8px; }
+.source-explorer-header {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.source-explorer-dir {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-inline-size: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.source-explorer-dir .tree-icon { flex: none; }
+.source-explorer-parked-file {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  font-weight: 500;
+}
+.source-explorer:has(.source-file-row > [data-source-parking] > .source-file-tab[data-active]) .source-explorer-parked-file,
+.source-explorer:has(.source-explorer-parked-file:focus-within) .source-explorer-parked-file {
+  display: inline-flex;
+}
+.source-explorer:has(.source-file-row > [data-source-parking] > .source-file-tab[data-active]) .source-explorer-dir,
+.source-explorer:has(.source-explorer-parked-file:focus-within) .source-explorer-dir {
+  color: var(--color-text-aside);
+  flex: 0 100 auto;
+  min-inline-size: 16px;
+}
+.code-actions .code-source a.source-explorer-parked-file:hover { color: var(--color-link); text-decoration: underline; }
+.source-explorer-parked-file code { display: flex; min-inline-size: 0; overflow: hidden; }
+.source-explorer-parked-file .tab-directory { flex: 0 10 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.source-explorer-parked-file .tab-file { flex: 0 1 auto; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
+.source-explorer-parked-file svg { flex: none; inline-size: 14px; block-size: 14px; margin: 0; color: var(--color-text-aside); }
+
+harness-source-tabs { display: block; min-inline-size: 0; }
+.source-file-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  column-gap: 0;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--color-accent);
+  background: var(--color-background-secondary);
+  overflow-x: auto;
+  anchor-name: --source-picker-row;
+}
+.source-file-row:not([data-axm-more]) > .source-more-trigger,
+.source-file-row:not([data-axm-more]) > .source-tabs-parking { display: none; }
+.source-file-tab { position: relative; display: inline-flex; flex: none; }
+.source-file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  min-block-size: 44px;
+  padding: 8px 16px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-text-aside);
+  font-size: 13px;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  flex: none;
+}
+.source-file-link .tree-icon { flex: none; }
+.source-file-link code {
+  display: flex;
+  font-size: 1em;
+  max-inline-size: 24.4ch;
+}
+.source-file-link .tab-directory,
+.source-file-link .tab-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.source-file-link .tab-directory { flex: 0 1 auto; min-inline-size: 0; }
+.source-file-link .tab-file { flex: none; max-inline-size: 100%; }
+.source-explorer .source-file-link:hover { color: var(--color-text); text-decoration: none; }
+.source-explorer .source-file-link:focus-visible { text-decoration: none; }
+.source-file-link[aria-current='true'] {
+  padding: 8px 24px 8px 8px;
+  color: var(--color-text);
+  background: var(--color-background);
+  border-bottom-color: currentColor;
+}
+.source-file-link:focus-visible { outline: 2px solid var(--color-link); outline-offset: -4px; }
+.source-file-tab .code-source-open {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block: 0;
+  margin-block: auto;
+  inline-size: 24px;
+  block-size: 24px;
+  color: var(--color-text-aside);
+}
+.source-file-tab .code-source-open[hidden] { display: none; }
+.source-file-tab .code-source-open:hover { color: var(--color-text); }
+.source-file-tab .code-source-open:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
+.source-file-tab .code-source-open svg { inline-size: 14px; block-size: 14px; }
+
+.source-more-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-block-size: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-text-aside);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.source-more-trigger svg { flex: none; inline-size: 14px; block-size: 14px; transform: rotate(90deg); }
+.source-more-trigger:hover { color: var(--color-text); }
+.source-more-trigger:focus-visible { outline: 2px solid var(--color-link); outline-offset: -4px; }
+.source-file-row:has(> [data-source-parking] > .source-file-tab[data-active]) > .source-more-trigger {
+  background: var(--color-background);
+  color: var(--color-text);
+  border-bottom-color: currentColor;
+}
+
+.source-file-picker {
+  position-anchor: --source-picker-row;
+  inset: auto;
+  inset-block-start: anchor(bottom);
+  inset-inline-start: max(12px, anchor(left));
+  margin: 6px 0;
+  inline-size: min(460px, calc(100dvi - 24px));
+  inline-size: min(460px, anchor-size(width), calc(100dvi - 24px));
+  max-block-size: calc(100dvb - 24px);
+  position-try-fallbacks: flip-block, --source-picker-viewport;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-background);
+  color: var(--color-text);
+  box-shadow: var(--code-ui-shadow);
+  font: inherit;
+}
+@position-try --source-picker-viewport {
+  inset-block: 12px;
+  margin-block: 0;
+  align-self: center;
+}
+.source-file-picker .picker-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 6px 4px;
+}
+.source-file-picker .picker-title { margin: 0; font-size: 13px; font-weight: 600; }
+.source-file-picker .picker-close {
+  border: 0;
+  background: none;
+  color: var(--color-text-aside);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.source-file-picker .picker-close:hover { background: var(--color-background-secondary); color: var(--color-text); }
+.source-file-picker .picker-close:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
+.source-file-picker .picker-guidance {
+  display: grid;
+  margin: 0 6px 6px;
+  font-size: 12px;
+  color: var(--color-text-aside);
+}
+.source-file-picker .picker-guidance > span { grid-area: 1 / 1; }
+.source-file-picker .picker-all-fit { visibility: hidden; }
+.source-explorer:has(.source-file-row:not([data-axm-more-disclosing])) .source-file-picker .picker-all-fit { visibility: visible; }
+.source-explorer:has(.source-file-row:not([data-axm-more-disclosing])) .source-file-picker .picker-overflow { visibility: hidden; }
+.source-file-picker ul { list-style: none; margin: 0; padding: 0; }
+.source-file-picker li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-end: 4px;
+  border-radius: 6px;
+}
+.source-file-picker li:has([aria-current='true']) { background: var(--color-background-secondary); }
+.source-file-picker [data-pick-file] {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1;
+  min-inline-size: 0;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.source-file-picker [data-pick-file]:hover { background: var(--color-background-secondary); }
+.source-file-picker [data-pick-file]:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
+.source-file-picker code { font-size: 0.95em; overflow-wrap: anywhere; min-inline-size: 0; }
+.source-file-picker .picker-current {
+  display: none;
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-aside);
+}
+.source-file-picker [aria-current='true'] > .picker-current { display: inline; }
+.source-file-picker .picker-open {
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--color-text-aside);
+  text-decoration: none;
+}
+.source-file-picker .picker-open:hover { color: var(--color-text); background: var(--color-background-secondary); text-decoration: none; }
+.source-file-picker .picker-open:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
+.source-file-picker .picker-open svg { inline-size: 14px; block-size: 14px; }
+
+.source-explorer .code-block { margin: 0; border: 0; border-radius: 0; background: var(--color-background); }
+.source-explorer pre { max-block-size: 22rem; scrollbar-width: thin; }
+.source-explorer pre:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
+/* One gutter for the whole block: folding composes with source rows and callout gutters. */
+pre.has-import-fold > code {
+  display: grid;
+  grid-template-columns: 1.5ch minmax(0, 1fr);
+  column-gap: 0.5ch;
+}
+.import-fold { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: first baseline; }
+.import-fold-toggle { grid-column: 1; grid-row: 1; align-self: first baseline; }
+.import-fold-summary, .import-fold-content { grid-column: 2; grid-row: 1; min-inline-size: 0; }
+.import-fold-body { grid-column: 2; min-inline-size: 0; }
+.import-fold-toggle { padding: 0; border: 0; background: none; color: var(--color-text-aside); font: inherit; cursor: pointer; }
+.import-fold-toggle:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+.import-fold-summary { user-select: none; -webkit-user-select: none; }
+.import-fold-content[hidden], .import-fold-summary[hidden], .import-fold-toggle[hidden] { display: none; }
+.source-preview-path { flex: 1; gap: 0; }
+.source-preview-path > .tree-icon { margin-inline-end: 7px; }
+.source-preview-path a { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.source-preview-path a:first-of-type { flex: 0 1 auto; }
+.source-preview-path a:last-of-type { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; max-inline-size: 80%; }
+.source-preview-path a:last-of-type svg { flex: none; margin: 0; }
+.source-explorer .source-preview-path code { font-size: 1em; white-space: nowrap; }
+
+@media (max-width: 520px) {
+  .source-explorer pre { max-block-size: 20rem; }
+}
+
+/*
+ * An authored example: the Markdown as written, then what a reader gets from it.
+ * One rule down the side joins the two; the preview's own content keeps its own frame.
+ */
+.prose .markdown-example {
+  margin: var(--space-block) 0;
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--color-accent);
+}
+.markdown-example-source > .code-block { margin-block: 0; }
+/* The Markdown is what an author copies: its lines stay whole, and scroll where they do not fit. */
+.markdown-example-source pre.highlighted { white-space: pre; overflow-wrap: normal; }
+.markdown-example-source .wl-l { display: inline; inline-size: auto; padding-inline-start: 0; text-indent: 0; }
+.markdown-example-source .wl-indent { font-size: inherit; }
+/* The label is no paragraph of the guide, so Search does not read it as prose. */
+.markdown-example-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 10px;
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.markdown-example-label::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid var(--color-accent);
+}
+.prose .markdown-example-preview > :nth-child(2),
+.prose .markdown-example-preview > :nth-child(2) > .code-block:first-child { margin-block-start: 0; }
+.prose .markdown-example-preview > :last-child,
+.prose .markdown-example-preview > :last-child > .code-block:last-child { margin-block-end: 0; }
+@media (max-width: 520px) {
+  .prose .markdown-example { padding-inline-start: 10px; }
+}
+
+/* Named source callouts: the gutter is outside the copied and inspected code. */
+.code-callout-line {
+  display: inline-block;
+  position: relative;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding-inline-start: calc(var(--callout-columns) * 1.5rem + 0.375rem);
+}
+.code-callout-marked {
+  background: color-mix(in srgb, var(--annotation-color) 8%, transparent);
+}
+/* Highlight and callout share one line box: the highlight's edge stays continuous,
+ * while the callout's tint identifies the smaller part being explained. */
+.code-callout-gutter {
+  position: absolute;
+  inset-inline-start: calc(var(--callout-columns) * 1.5rem + 0.375rem);
+  inset-block: 0;
+  white-space: pre;
+  user-select: none;
+}
+.code-callout-indent { visibility: hidden; }
+.code-callout-badges {
+  position: absolute;
+  inset-inline-end: 0.375rem;
+  inset-block: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.prose .code-callout-badge,
+.prose .code-callout-reference {
+  display: inline-grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: var(--annotation-color);
+  color: white;
+  font: 600 0.75rem/1 'Geist', system-ui, sans-serif;
+  text-decoration: none;
+  /* The root scroll-padding already accounts for the sticky header. */
+  scroll-margin-block: 0.25rem;
+}
+.prose .code-callout-reference {
+  vertical-align: middle;
+  margin-inline-end: 0.2em;
+}
+.prose .code-callout-explanation {
+  position: relative;
+  padding-inline-start: 1.625rem;
+  scroll-margin-block: 0.25rem;
+}
+.prose .code-callout-explanation > .code-callout-reference:first-child {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc((1lh - 1.125rem) / 2);
+  font-size: inherit;
+  line-height: inherit;
+  margin: 0;
+}
+.prose .code-callout-reference > span { font: 600 0.75rem/1 'Geist', system-ui, sans-serif; }
+.prose :is(.code-callout-badge, .code-callout-reference):is(:hover, :focus-visible, [data-callout-current]),
+html:not(.callout-navigation) .prose :is(.code-callout-badge, .code-callout-reference):target {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+.code-callout-line:has(.code-callout-badge[data-callout-current]),
+html:not(.callout-navigation) .code-callout-line:has(.code-callout-badge:target) {
+  background: color-mix(in srgb, var(--annotation-color) 18%, transparent);
+}
+@media (forced-colors: active) {
+  .prose .code-callout-badge, .prose .code-callout-reference { border: 1px solid LinkText; }
+}

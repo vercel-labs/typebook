@@ -1,0 +1,19 @@
+{
+  "pages": [
+    {
+      "id": "index",
+      "title": "Build your first docs",
+      "step": "01",
+      "navigation": true,
+      "generator": null
+    },
+    {
+      "id": "configure",
+      "title": "Use your own project",
+      "step": "02",
+      "navigation": true,
+      "generator": null
+    }
+  ],
+  "returnLabel": "Explore the guides"
+}

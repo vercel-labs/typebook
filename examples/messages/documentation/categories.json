@@ -1,0 +1,17 @@
+{
+  "modules": {
+    "reference": {
+      "Writing messages": [
+        "Message",
+        "introduce",
+        "Author"
+      ]
+    }
+  },
+  "orders": {
+    "Authoring": [
+      "*",
+      "reference"
+    ]
+  }
+}

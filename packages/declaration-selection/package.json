@@ -1,0 +1,39 @@
+{
+  "name": "@typebook/declaration-selection",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Select a declaration in a TypeScript file by the names it was written inside. Reads a caller-provided syntax tree; returns exact source ranges as plain data.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "SPEC.md",
+    "IMPLEMENTATION-NOTES.md"
+  ],
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "build": "tsc --project tsconfig.build.json",
+    "test": "node --test --test-concurrency=1 test/selector.test.ts test/specimens.test.ts test/authored-structure.test.ts test/transformations.test.ts",
+    "test:packed": "node scripts/qualify-packed.ts",
+    "prepack": "pnpm run build"
+  },
+  "peerDependencies": {
+    "typescript": "7.1.0-beta"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.4",
+    "fast-check": "4.10.2",
+    "typescript": "7.1.0-beta"
+  }
+}

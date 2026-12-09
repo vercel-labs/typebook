@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 310" role="img" aria-labelledby="title desc">
+<title id="title">Compute an answer once, then reuse the work</title>
+<desc id="desc">Open project inputs, start TypeScript, and inspect author. Later questions can use the running compiler; a repeat question can retrieve a remembered answer. Both reach the same author: Author inspection. Arrows show work sequence, not duration.</desc>
+<defs>
+<marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+<path d="M0 0L8 4L0 8" fill="none" stroke="#6e7781" stroke-width="1.2"/>
+</marker>
+</defs>
+<rect width="760" height="310" rx="10" fill="#fafbfc"/>
+<g font-family="system-ui,sans-serif" font-size="15" fill="#24292e">
+<text x="24" y="38" font-size="17" font-weight="600">First question: compute and remember the answer</text>
+<text x="24" y="142">Open project inputs</text>
+<text x="215" y="142">Start TypeScript</text>
+<text x="405" y="142">Inspect author</text>
+<text x="405" y="73" font-weight="600">Compiler already running?</text>
+<text x="405" y="96" fill="#57606a">Continue here.</text>
+<text x="24" y="220" font-weight="600">Same question again?</text>
+<text x="24" y="246">Retrieve its remembered answer.</text>
+<text x="24" y="290" font-size="13" fill="#57606a">Answers belong to this source state and live in the running reader.</text>
+</g>
+<g fill="none" stroke="#6e7781" stroke-width="1.2" marker-end="url(#arrow)">
+<path d="M175 136H199"/>
+<path d="M343 136H389"/>
+<path d="M520 136H560"/>
+<path d="M455 108V122"/>
+<path d="M264 240H645Q657 240 657 228V174"/>
+</g>
+<rect x="576" y="116" width="164" height="42" rx="4" fill="#e6f0ff"/>
+<text x="588" y="142" font-family="ui-monospace,monospace" font-size="16" fill="#0550ae">author: Author</text>
+</svg>

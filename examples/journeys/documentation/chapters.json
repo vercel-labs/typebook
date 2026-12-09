@@ -1,0 +1,17 @@
+{
+  "journeys": [
+    {
+      "id": "use",
+      "title": "Use the library",
+      "chapters": ["index", "tone"]
+    },
+    {
+      "id": "contribute",
+      "title": "Contribute",
+      "chapters": [
+        "contribute/index",
+        { "id": "contribute/tests", "title": "Run the tests" }
+      ]
+    }
+  ]
+}

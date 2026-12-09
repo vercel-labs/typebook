@@ -1,0 +1,201 @@
+/* From the original reader's components/orientation-map/orientation-map.css (as published Oct 18), unchanged. */
+:host {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  max-inline-size: 100%;
+  line-height: 1;
+  color-scheme: var(--code-ui-scheme, light dark);
+  color: var(--code-ui-fg, CanvasText);
+  font-family: var(--code-ui-sans, system-ui, sans-serif);
+}
+* {
+  box-sizing: border-box;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--code-ui-accent, Highlight);
+  outline-offset: 2px;
+}
+::slotted(*) {
+  min-inline-size: 0;
+}
+.trigger {
+  flex: none;
+  margin-inline-start: 0.15em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  vertical-align: middle;
+}
+.trigger:hover {
+  background: var(
+    --code-ui-accent-bg,
+    color-mix(in srgb, Highlight 10%, Canvas)
+  );
+}
+.spine {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  color: var(--code-ui-accent, Highlight);
+}
+.spine::before {
+  content: '';
+  position: absolute;
+  width: 1px;
+  inset-block: 2.5px;
+  left: 2px;
+  background: currentColor;
+}
+.dot {
+  display: inline-block;
+  position: relative;
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: var(--code-ui-bg, Canvas);
+}
+.spine .dot {
+  width: 5px;
+  height: 5px;
+}
+.dot.current {
+  background: currentColor;
+}
+[popover] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: 330px;
+  height: fit-content;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 14px;
+  color: inherit;
+  background: var(--code-ui-bg, Canvas);
+  border: 1px solid var(--code-ui-border, ButtonBorder);
+  border-radius: 8px;
+  box-shadow: var(--code-ui-shadow, 0 8px 30px #0003);
+  font-size: 14px;
+  line-height: 1.45;
+}
+@supports (position-area: block-end) {
+  [popover] {
+    inset: auto;
+    margin: 8px 12px;
+    position-area: block-end span-inline-end;
+    justify-self: start;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline,
+      span-all;
+  }
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block-end: 8px;
+}
+header strong {
+  flex: 1;
+  font-size: 14px;
+}
+.close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+}
+.roles {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+.role {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  text-align: start;
+}
+.role .dot {
+  color: var(--code-ui-accent, Highlight);
+}
+.role[aria-pressed='true'] {
+  background: var(
+    --code-ui-accent-bg,
+    color-mix(in srgb, Highlight 10%, Canvas)
+  );
+  border-color: var(--code-ui-border, ButtonBorder);
+}
+.here {
+  margin-inline-start: auto;
+  font-size: 11px;
+  color: var(--code-ui-muted, GrayText);
+}
+.explanation {
+  border-block-start: 1px solid var(--code-ui-border, ButtonBorder);
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+}
+.question {
+  color: var(--code-ui-muted, GrayText);
+  font-size: 12px;
+  margin-block-end: 4px;
+}
+a {
+  color: var(--code-ui-accent, LinkText);
+}
+code {
+  font-family: var(--code-ui-mono, monospace);
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+.summary {
+  margin-block-start: 8px;
+}
+.summary :first-child {
+  margin-block-start: 0;
+}
+.summary :last-child {
+  margin-block-end: 0;
+}
+
+.roles::before {
+  content: '';
+  position: absolute;
+  inset-block: 17px;
+  left: 12px;
+  width: 1px;
+  background: var(--code-ui-border, ButtonBorder);
+}
+.role {
+  position: relative;
+}

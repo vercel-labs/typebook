@@ -1,0 +1,245 @@
+import { html, raw, type Content, type Markup } from '../html.ts'
+import { actionIcon, sectionIcons, siteIcon, treeIcon } from '../icons.ts'
+import type { NavigationNode } from '../navigation.ts'
+import type { FileNode } from '../source-files.ts'
+import type { OrientationMap, OrientationMember } from '../orientation.ts'
+import { packageManagerControl } from '../package-manager.ts'
+import { pagePaths, relativeUrl } from '../urls.ts'
+import { navigationLabel } from './navigation-label.ts'
+
+export type Section = 'getting-started' | 'api' | 'files'
+
+export interface Branding {
+  readonly name: string
+  readonly logo: { readonly light: string; readonly dark: string; readonly width: number; readonly height: number } | undefined
+  readonly favicon: string | undefined
+}
+
+/** The parts of a page that a live update replaces together. */
+export interface PageParts {
+  readonly title: string
+  readonly main: Markup
+  readonly navigation: Markup
+  readonly outline: Markup
+}
+
+export interface ShellInput {
+  readonly url: string
+  readonly section: Section
+  readonly branding: Branding
+  readonly parts: PageParts
+  /** Serialized reader context: which source state this page and its inspections belong to. */
+  readonly context: string
+  /** The page is published output whose sources never change, as hosted: it never asks for updates. */
+  readonly fixedSources?: boolean
+}
+
+export function renderShell(input: ShellInput): string {
+  const { url, branding, parts } = input
+  const link = (target: string) => relativeUrl(url, target)
+  const asset = (name: string) => link(`_reader/${name}`)
+  const logo = branding.logo
+  const brand = logo
+    ? html`<span class="brand-logo" aria-hidden="true"><img class="brand-logo-light" src="${link(pagePaths.media(logo.light))}" style="width:${logo.width}px;height:${logo.height}px" alt=""><img class="brand-logo-dark" src="${link(pagePaths.media(logo.dark))}" style="width:${logo.width}px;height:${logo.height}px" alt=""></span>`
+    : html`<span>${branding.name}</span>`
+  const section = (name: Section, label: string, target: string, icon: keyof typeof sectionIcons) =>
+    html`<a class="section-link" data-doc-section="${name}" href="${link(target)}"${raw(input.section === name ? ' aria-current="page"' : '')}>${label}${raw(siteIcon(sectionIcons[icon], 14))}</a>`
+  const hasOutline = parts.outline.text.includes('<li')
+  const hasTree = parts.navigation.text.includes('class="documentation-tree"')
+  const collapseNavigation = html`<div class="site-menu-header"><span>Documentation</span><button type="button" id="collapse-navigation" aria-label="Collapse other navigation branches" title="Collapse other navigation branches" disabled${raw(hasTree ? '' : ' hidden')}>${raw(actionIcon('minimize-2'))}</button></div>`
+  return `<!doctype html>
+${html`<html lang="en" class="surface-page">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${parts.title} | ${branding.name}</title>
+${branding.favicon ? html`<link rel="icon" href="${link(pagePaths.media(branding.favicon))}" type="image/svg+xml">` : ''}
+<meta name="reader-context" content="${input.context}">${raw(input.fixedSources ? '\n<meta name="reader-sources" content="fixed">' : '')}
+<script>${raw(themeBootstrap)}</script>
+<style>@view-transition{navigation:auto}</style>
+<link rel="preload" href="${asset('fonts/Geist-Variable.woff2')}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="${asset('fonts/GeistMono-Variable.woff2')}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="${asset('reader.css')}">
+<script type="module" src="${asset('reader.js')}"></script>
+</head>
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header">
+<div class="header-leading"><button class="header-control navigation-trigger" type="button" command="toggle-popover" commandfor="site-menu" popovertarget="site-menu" aria-label="Navigation" title="Navigation">${raw(siteIcon('panel-left', 18))}</button><a class="brand" href="${link(pagePaths.home)}" aria-label="${branding.name}">${brand}</a></div>
+<nav class="site-sections" aria-label="Documentation sections">${section('getting-started', 'Getting started', pagePaths.gettingStarted, 'guide')}${section('api', 'API reference', pagePaths.home, 'api')}${section('files', 'Files', pagePaths.files, 'source')}</nav>
+<div class="header-actions"><button class="header-control outline-trigger" type="button" command="toggle-popover" commandfor="page-menu" popovertarget="page-menu" aria-label="On this page" title="On this page"${raw(hasOutline ? '' : ' hidden')}>${raw(siteIcon('table-of-contents', 18))}</button><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${themeControl()}</div>
+</header>
+<div class="page-layout" data-section="${input.section}" data-axm="Shell">
+<aside class="site-menu" id="site-menu" popover="auto" data-axm-shell-region="primary">${collapseNavigation}<div data-reader-part="navigation">${parts.navigation}</div><script>${raw(scrollBootstrap)}</script></aside>
+<main class="content" id="content" data-reader-part="main" data-axm-shell-region="main">${parts.main}</main>
+<aside class="page-menu" id="page-menu" popover="auto" data-axm-shell-region="secondary"${raw(hasOutline ? '' : ' hidden')}><p class="outline-heading">On this page</p><div data-reader-part="outline">${parts.outline}</div></aside>
+</div>
+<div class="reader-update" id="reader-update" role="status" aria-live="polite" hidden></div>
+</body>
+</html>`}`
+}
+
+function themeControl(): Markup {
+  const choice = (value: string, label: string, icon: 'sun' | 'moon' | 'monitor') =>
+    html`<button type="button" data-theme-choice="${value}" aria-pressed="false">${raw(siteIcon(icon, 16))}${label}</button>`
+  return html`<button class="header-control theme-trigger" type="button" popovertarget="theme-menu" aria-label="Theme: System" title="Theme: System">${raw(siteIcon('monitor', 18))}</button><div id="theme-menu" class="theme-menu" popover="auto" role="group" aria-label="Theme">${choice('light', 'Light', 'sun')}${choice('dark', 'Dark', 'moon')}${choice('os', 'System', 'monitor')}</div>`
+}
+
+// Applied before first paint so the theme and the collapsed rail state never flash.
+const themeBootstrap =
+  "try{const d=document.documentElement,t=localStorage.getItem('reader-theme');if(t==='light'||t==='dark')d.dataset.theme=t;if(sessionStorage.getItem('reader-navigation-collapsed')==='true')d.dataset.navigationCollapsed='';if(localStorage.getItem('reader-package-manager')==='npm')d.dataset.packageManager='npm'}catch{}"
+
+// Restores the sidebar scroll offset before first paint when staying within the same section.
+const scrollBootstrap =
+  "try{const s=JSON.parse(sessionStorage.getItem('reader-navigation-scroll')||'');const n=document.getElementById('site-menu'),l=document.querySelector('.page-layout');if(s&&n&&l&&s.section===l.dataset.section&&typeof s.top==='number')n.scrollTop=s.top}catch{}"
+
+/** The Documentation tree, with the current page's path open and marked. */
+export function renderNavigation(tree: readonly NavigationNode[], url: string, open: ReadonlySet<string>): Markup {
+  const link = (target: string) => relativeUrl(url, target)
+  const node = (entry: NavigationNode): Content => {
+    const current = entry.url === url
+    const label = entry.code ? html`<code>${identifierBreaks(entry.label)}</code>` : html`<span>${entry.label}</span>`
+    const anchor = entry.url
+      ? html`<a href="${link(entry.url)}"${raw(current ? ' aria-current="page"' : '')}>${label}</a>`
+      : label
+    if (!entry.children.length) return html`<li>${anchor}</li>`
+    return html`<li><details${raw(open.has(entry.key) ? ' open' : '')}><summary data-key="${entry.key}">${raw(actionIcon('chevron-right'))}${anchor}</summary><ul>${entry.children.map(node)}</ul></details></li>`
+  }
+  return html`<nav class="documentation-tree" aria-label="Documentation"><ul>${tree.map(node)}</ul></nav>`
+}
+
+/**
+ * A declaration name with a line-break opportunity at each of its word
+ * boundaries: before an uppercase letter that follows a lowercase letter or
+ * digit, and after `.` or `_`. A long name in a narrow column breaks between
+ * words, `assertSdkCompaction` / `Disabled`; CSS can still break a single word
+ * that cannot fit. `<wbr>` adds nothing to its text.
+ */
+export function identifierBreaks(name: string): Markup {
+  return html`${name.split(/(?<=[\p{Ll}\p{Nd}])(?=\p{Lu})|(?<=[._])(?=.)/u).map((part, index) => (index ? [raw('<wbr>'), part] : part))}`
+}
+
+/** How Files marks a row: its own page, or the source whose test page is open, which keeps the source's row. */
+export interface FileRowPlace {
+  /** The file or directory the page presents; a paired test is presented by its source's row. */
+  readonly current: string
+  /** The page itself, when it is a view of `current` other than its own page, such as its tests. */
+  readonly url: string
+  /** Sources with a paired test, which their row says. */
+  readonly tested: (file: string) => boolean
+  /** Where a documentation root's name leads instead of its directory page. */
+  readonly destination: (directory: string) => RootDestination | undefined
+}
+
+/** The documentation a directory is the source of. */
+export interface RootDestination {
+  readonly page: string
+  readonly section: 'getting-started' | 'api'
+  readonly label: string
+}
+
+/**
+ * One Files row's label: the name, leading to its page. The row of the file the
+ * page presents is current; a source's row says when it has tests.
+ */
+function fileLabel(node: FileNode, page: string, from: string, place: FileRowPlace): Markup {
+  const current = node.path === place.current ? (page === place.url ? ' aria-current="page"' : ' aria-current="true"') : ''
+  const hint = !node.children && place.tested(node.path)
+    ? raw('<span class="tree-test-hint" role="img" aria-label="Tests available" title="Tests available"></span>')
+    : ''
+  return html`<a href="${relativeUrl(from, page)}"${raw(current)}><code>${node.name}</code>${hint}</a>`
+}
+
+/** A documentation root's name: it opens the documentation its files are the source of. */
+function rootLabel(node: FileNode, root: RootDestination, from: string, current: string): Markup {
+  return html`<a class="file-tree-doc-link" href="${relativeUrl(from, root.page)}" title="Open ${root.label}" aria-label="${node.name}: open ${root.label}"${raw(node.path === current ? ' aria-current="true"' : '')}><code>${node.name}</code><span class="tree-doc-hint" aria-hidden="true"></span></a>`
+}
+
+/** A row without a disclosure: a file, or a directory listed by its parent. */
+export function fileRow(node: FileNode, from: string, place: FileRowPlace): Markup {
+  const page = node.children ? pagePaths.directory(node.path) : pagePaths.sourceFile(node.path)
+  return html`<div class="file-tree-file">${raw(treeIcon({ name: node.name, directory: Boolean(node.children) }))}${fileLabel(node, page, from, place)}</div>`
+}
+
+/**
+ * Files in the Documentation panel, as the original's Files tree: every published
+ * file, directories first, each row a glyph and its name; a directory's row adds a
+ * chevron before its folder. A directory is a native disclosure whose name leads to
+ * its page; the current file or directory's path is open and its row marked.
+ */
+export function renderFileTree(tree: readonly FileNode[], url: string, place: Omit<FileRowPlace, 'url'>): Markup {
+  const rows: FileRowPlace = { ...place, url }
+  const open = place.current.split('/')
+  const level = (nodes: readonly FileNode[], depth: number): Markup =>
+    html`<ul>${nodes.map((node) => {
+      if (!node.children) return html`<li>${fileRow(node, url, rows)}</li>`
+      const expanded = open.slice(0, depth + 1).join('/') === node.path
+      const root = place.destination(node.path)
+      const summary = root
+        ? html`<summary title="Expand to browse source files"><span class="file-tree-chevron" aria-hidden="true"></span><span class="tree-icon" data-glyph="${root.section === 'api' ? 'api' : 'guide'}" aria-hidden="true"></span>${rootLabel(node, root, url, place.current)}</summary>`
+        : html`<summary><span class="file-tree-chevron" aria-hidden="true"></span>${raw(treeIcon({ name: node.name, directory: true }))}${fileLabel(node, pagePaths.directory(node.path), url, rows)}</summary>`
+      return html`<li><details${raw(expanded ? ' open' : '')}>${summary}${level(node.children, depth + 1)}</details></li>`
+    })}</ul>`
+  return html`<nav class="file-tree" aria-label="Files"><a class="file-tree-root" href="${relativeUrl(url, pagePaths.files)}"${raw(url === pagePaths.files ? ' aria-current="page"' : '')}>All files</a>${level(tree, 0)}</nav>`
+}
+
+export interface OutlineItem {
+  /** Undefined for a label that groups the items after it, such as Supporting types. */
+  readonly href: string | undefined
+  readonly label: string
+  readonly level: number
+  readonly icon?: Markup
+  readonly code?: boolean
+}
+
+export function renderOutline(items: readonly OutlineItem[]): Markup {
+  if (!items.length) return html`<nav class="page-outline" aria-label="This page"></nav>`
+  return html`<nav class="page-outline" aria-label="This page"><ul>${items.map((item) =>
+    item.href === undefined
+      ? html`<li class="outline-label" data-level="${item.level}"><span>${item.label}</span></li>`
+      : html`<li data-level="${item.level}"><a href="${item.href}">${item.icon ?? ''}${item.code ? html`<code>${item.label}</code>` : navigationLabel(item.label)}</a></li>`,
+  )}</ul></nav>`
+}
+
+/** A journey as its chapter list shows it. */
+export interface ChapterListJourney {
+  readonly id: string
+  readonly title: string
+  readonly chapters: readonly { readonly url: string; readonly title: string; readonly page: { readonly step: string | undefined; readonly navigation: boolean } }[]
+}
+
+/**
+ * Getting started's own navigation: the current journey's chapters in order, each
+ * with its step, and at the end the reader's package-manager choice for every
+ * command, as in the original. When the project has several journeys, the current
+ * one heads the list and opens the others; each leads to its first page.
+ */
+export function renderChapters(journeys: readonly ChapterListJourney[], current: ChapterListJourney | undefined, url: string): Markup {
+  const chapters = (current?.chapters ?? [])
+    .filter((chapter) => chapter.page.navigation || chapter.url === url)
+    .map(
+      (chapter) =>
+        html`<li><a href="${relativeUrl(url, chapter.url)}"${raw(chapter.url === url ? ' aria-current="page"' : '')}>${chapter.page.step ? html`<span class="step">${chapter.page.step}</span>` : ''}${navigationLabel(chapter.title)}</a></li>`,
+    )
+  const settings = html`<div class="reader-settings">${raw(packageManagerControl())}</div>`
+  if (!current || journeys.length < 2) return html`<nav class="chapter-list" aria-label="Getting started"><ol>${chapters}</ol></nav>${settings}`
+  const choice = (journey: ChapterListJourney) =>
+    html`<li><a href="${relativeUrl(url, journey.chapters[0]!.url)}" data-journey="${journey.id}"${raw(journey === current ? ' aria-current="true"' : '')}>${navigationLabel(journey.title)}</a></li>`
+  return html`<div class="journey-picker"><button class="journey-trigger" type="button" popovertarget="journey-menu" aria-label="Journey: ${current.title}">${navigationLabel(current.title)}${raw(actionIcon('chevron-right'))}</button><ul id="journey-menu" class="journey-menu" popover="auto" aria-label="Journeys">${journeys.map(choice)}</ul></div><nav class="chapter-list" aria-label="${current.title}" data-journey="${current.id}"><ol>${chapters}</ol></nav>${settings}`
+}
+
+/**
+ * A page's published orientation map, as the original published it: a template the
+ * page's markers read, one section per role with its question, the member's link and
+ * its summary (reader/orientation-map.ts). Without JavaScript it shows nothing, and
+ * each marker's ordinary link remains.
+ */
+export function renderOrientationMap(
+  map: OrientationMap,
+  present: (member: OrientationMember) => { readonly link: string; readonly summary: string },
+): string {
+  return html`<template data-orientation-pattern="${map.id}" data-title="${map.title}">${map.roles.map((role) => {
+    const { link, summary } = present(role.member)
+    return html`<section data-role="${role.id}" data-label="${role.label}" data-question="${role.question}">${raw(link)}<div data-summary>${raw(summary)}</div></section>`
+  })}</template>`.text
+}
