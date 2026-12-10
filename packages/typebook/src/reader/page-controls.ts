@@ -285,8 +285,8 @@ function startTheme(): void {
 /** The text a Copy button takes: a code panel's code, or a source listing's whole file without its line numbers. */
 function copiedText(button: HTMLButtonElement): string {
   if (button.dataset.copySource === undefined) {
-    const panel = button.closest('.code-block') ?? button.closest('[data-source-explorer]')?.querySelector('[data-file-panel]:not([hidden])')
-    return codeText(panel?.querySelector('pre'))
+    const panel = button.closest('.code-block, [data-json-block]') ?? button.closest('[data-source-explorer]')?.querySelector('[data-file-panel]:not([hidden])')
+    return codeText(panel?.querySelector('[data-json-panel="source"] pre') ?? panel?.querySelector('pre'))
   }
   const lines = [...(button.closest('.source-listing')?.querySelectorAll('.source-line .line-text') ?? [])].map((line) => line.textContent ?? '')
   return lines.length ? `${lines.join('\n')}\n` : ''

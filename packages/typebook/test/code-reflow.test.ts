@@ -104,7 +104,7 @@ test('non-TS code blocks get Layer 1 hanging-indent without Wadler-Lindig groups
   const jsonHtml = renderMarkdown('```json\n{\n  "scripts": {\n    "build": "node build.mjs"\n  }\n}\n```\n', context).html
   assert.match(jsonHtml, /class="wl-l" style="--wl-lead:4ch;--wl-cont:4ch"><span class="wl-indent">    <\/span>/)
   assert.doesNotMatch(jsonHtml, /data-axm-inline="group"/)
-  assert.equal(copied(jsonHtml.match(/<pre class="highlighted"><code>([\s\S]*?)<\/code><\/pre>/)![1]!), '{\n  "scripts": {\n    "build": "node build.mjs"\n  }\n}')
+  assert.equal(copied(jsonHtml.match(/<pre class="highlighted"[^>]*><code>([\s\S]*?)<\/code><\/pre>/)![1]!), '{\n  "scripts": {\n    "build": "node build.mjs"\n  }\n}')
 
   const sourcePage = renderSourcePage('src/a.ts', ['export const x = 1', ''], true).text
   assert.doesNotMatch(sourcePage, /class="wl-l"|data-axm-inline="group"/)

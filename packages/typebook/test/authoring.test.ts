@@ -76,7 +76,7 @@ test('<<< shows the same excerpt as a source= fence, from the same offsets in th
 })
 
 test('<<< takes its language from the file, and reports what it cannot use', () => {
-  assert.match(render('<<< examples/messages/package.json'), /<figure class="source-excerpt"><div class="code-block">/)
+  assert.match(render('<<< examples/messages/package.json'), /<figure class="source-excerpt"><div class="json-block"/)
   assert.match(render('<<< examples/messages/absent.ts'), /Source excerpt unavailable: <code>examples\/messages\/absent.ts<\/code>/)
   assert.throws(() => render('<<< examples/messages/src/index.ts lines=1-3'), /expected .* once each, not lines=1-3/)
   assert.throws(() => render('<<< examples/messages/src/index.ts#introduction highlight=absent'), /missing region absent/)

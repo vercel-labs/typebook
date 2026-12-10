@@ -390,7 +390,7 @@ async function inlineLayoutStylesheet(): Promise<string> {
 export async function bundleAssets(options: { readonly sourcemap: boolean } = { sourcemap: true }): Promise<Map<string, Asset>> {
   // Only a development checkout has esbuild; an installed reader serves the assets its package holds.
   const { build } = await import('esbuild')
-  const [bundle, worker, prose] = await Promise.all([
+  const [bundle, worker, prose, json] = await Promise.all([
     build({
       entryPoints: [path.join(implementation, 'src/reader/main.ts')],
       bundle: true,
@@ -424,6 +424,17 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
       absWorkingDir: implementation,
       logLevel: 'warning',
     }),
+    build({
+      entryPoints: [path.join(implementation, 'src/reader/json-component.ts')],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      target: 'es2022',
+      minify: !options.sourcemap,
+      sourcemap: options.sourcemap && 'inline',
+      absWorkingDir: implementation,
+      logLevel: 'warning',
+    }),
   ])
   const fonts = (await readFile(path.join(implementation, 'fonts/style.css'), 'utf8')).replaceAll("url('./", "url('fonts/")
   const css = [
@@ -436,6 +447,7 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
     await readFile(path.join(implementation, 'src/reader/reader.css'), 'utf8'),
   ].join('\n')
   const assets = new Map<string, Asset>([
+    ['json-view.js', { type: types['.js']!, body: json.outputFiles[0]!.text }],
     ['prose-diff.js', { type: types['.js']!, body: prose.outputFiles[0]!.text }],
     ['reader.js', { type: types['.js']!, body: bundle.outputFiles[0]!.text }],
     ['reader.css', { type: types['.css']!, body: css }],
