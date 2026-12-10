@@ -8,10 +8,11 @@ import { unzipSync } from 'fflate'
 
 const root = path.resolve(import.meta.dirname, '../../..')
 const pkg = JSON.parse(readFileSync(path.join(root, 'packages/typebook/package.json'), 'utf8')) as {
+  readonly name: string
   readonly version: string
 }
 const archive = path.resolve(
-  process.argv[2] ?? path.join(root, `.artifacts/typebook/typebook-${pkg.version}.tgz`),
+  process.argv[2] ?? path.join(root, `.artifacts/typebook/${pkg.name}-${pkg.version}.tgz`),
 )
 const parent = path.resolve(process.argv[3] ?? path.join(root, '.local/qualification'))
 mkdirSync(parent, { recursive: true })
@@ -66,7 +67,7 @@ for (const page of [
   assert.ok(manifest.files[page], page)
 }
 assert.ok(!Object.keys(manifest.files).some((file) => file.includes('node_modules')))
-const cli = path.join(project, 'node_modules/typebook/dist/cli.js')
+const cli = path.join(project, 'node_modules', pkg.name, 'dist/cli.js')
 const server = spawn(process.execPath, [cli, 'serve', '.docs-site', '--port', '0'], {
   cwd: project,
   stdio: ['ignore', 'pipe', 'inherit'],

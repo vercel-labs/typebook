@@ -112,7 +112,7 @@ From the workspace root, with Node 24:
 pnpm --filter @typebook/declaration-selection type-check
 pnpm --filter @typebook/declaration-selection test
 pnpm --filter @typebook/declaration-selection test:packed
-pnpm --filter typebook exec node --test test/declaration-selection-host.test.ts
+pnpm --filter typebook-docs exec node --test test/declaration-selection-host.test.ts
 ```
 
 Property tests exercise generated files. `test/support/authored.ts`

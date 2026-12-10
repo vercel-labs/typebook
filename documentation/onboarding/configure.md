@@ -1,6 +1,6 @@
 # Use your own project
 
-Install `typebook` as in the [quickstart](index.md). Your project supplies
+Install `typebook-docs` as in the [quickstart](index.md). Your project supplies
 its TypeScript sources, installed dependencies, and Markdown. Run its usual build
 first if it generates declarations that the API depends on.
 

@@ -11,7 +11,7 @@ Use Node 24 and pnpm. Install Typebook in the downloadable starter project:
 and open the `messages` directory in your terminal:
 
 ```sh
-pnpm add -D typebook@alpha
+pnpm add -D typebook-docs@alpha
 git init
 git add .
 git commit -m "Start the Messages docs"

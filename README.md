@@ -14,7 +14,7 @@ reader inspect it without leaving the explanation.
 
 ## Workspace layout
 
-- [`packages/typebook/`](packages/typebook/README.md) — published `typebook` CLI, server, and site generator.
+- [`packages/typebook/`](packages/typebook/README.md) — published `typebook-docs` npm package (`typebook` CLI, server, and site generator).
 - [`packages/declaration-selection/`](packages/declaration-selection/README.md) — AST declaration selector used by links, excerpts, highlights, and callouts.
 - `packages/prose/` — bounded prose and `diff md` diff reader component (`<typebook-prose>`).
 - `packages/json/` — structured interactive JSON inspector component (`<typebook-json>`).

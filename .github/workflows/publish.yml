@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   publish:
-    name: Publish typebook to npm
+    name: Publish typebook-docs to npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -82,7 +82,7 @@ use it so their answers match the pages that were built.
 pnpm -r type-check
 pnpm lint:components
 pnpm test
-pnpm --filter typebook pack --pack-destination .artifacts/typebook
+pnpm --filter typebook-docs pack --pack-destination .artifacts/typebook
 pnpm docs:build
 ```
 
@@ -94,7 +94,7 @@ package must carry its browser assets and notices.
 To check a running reader across dependency installations, run:
 
 ```sh
-pnpm --filter typebook test:reinstall
+pnpm --filter typebook-docs test:reinstall
 ```
 
 This check uses real pnpm installs of local fixture packages in temporary
@@ -108,7 +108,7 @@ When a change touches what a reader does in the page (the type inspector,
 expansion controls, search, navigation or themes), run the browser checks too:
 
 ```sh
-pnpm --filter typebook exec playwright install chromium firefox webkit
+pnpm --filter typebook-docs exec playwright install chromium firefox webkit
 pnpm test:browser
 ```
 
@@ -123,7 +123,7 @@ With locald installed, its optional integration check starts a private test
 daemon and disposable Git worktrees:
 
 ```sh
-pnpm --filter typebook test:locald
+pnpm --filter typebook-docs test:locald
 ```
 
 It checks background lifetime, worktree isolation, lazy compiler startup, clean
@@ -134,7 +134,7 @@ or trust, and does not establish that the normal HTTPS setup works on a machine.
 The icons and fonts the reader redistributes are committed with their licenses.
 The Lucide subset and the symbol artwork are generated: after changing a
 selection, a drawing or the pinned `lucide-static` version, run
-`pnpm --filter typebook icons:generate` and commit the result. The tests
+`pnpm --filter typebook-docs icons:generate` and commit the result. The tests
 fail while the committed files differ from what the generator writes.
 
 `packages/` holds the workspace packages: `typebook`, `declaration-selection`,

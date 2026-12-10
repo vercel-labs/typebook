@@ -13,10 +13,10 @@ before you share it.
 
 ## Install Typebook
 
-Install `typebook` from npm and commit the updated lockfile:
+Install `typebook-docs` from npm and commit the updated lockfile:
 
 ```sh
-pnpm add -D typebook@alpha
+pnpm add -D typebook-docs@alpha
 ```
 
 ## Build on Linux

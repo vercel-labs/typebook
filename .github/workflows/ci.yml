@@ -34,7 +34,7 @@ jobs:
       # Includes the native-compiler check of API expansion on a generated project and workspace package unit tests.
       - run: pnpm test
       - name: Keep a running reader current across dependency installations
-        run: pnpm --filter typebook test:reinstall
+        run: pnpm --filter typebook-docs test:reinstall
       # Check the syntax-selection contract separately, including its packed archive in a clean directory.
       - name: Check the packed declaration-selection package
         run: pnpm --filter @typebook/declaration-selection test:packed
@@ -42,8 +42,8 @@ jobs:
       - name: Pack and report the package digest
         run: |
           mkdir -p .artifacts/typebook
-          pnpm --filter typebook pack --pack-destination .artifacts/typebook
-          (cd .artifacts/typebook && sha256sum typebook-*.tgz | tee SHA256)
+          pnpm --filter typebook-docs pack --pack-destination .artifacts/typebook
+          (cd .artifacts/typebook && sha256sum typebook-docs-*.tgz | tee SHA256)
       - uses: actions/upload-artifact@v4
         with:
           name: typebook-package
@@ -73,7 +73,7 @@ jobs:
       - name: Use the packaged dist produced by the checks
         run: |
           mkdir -p packages/typebook
-          tar -xzf .artifacts/typebook/typebook-*.tgz -C packages/typebook --strip-components=1 package/dist
+          tar -xzf .artifacts/typebook/typebook-docs-*.tgz -C packages/typebook --strip-components=1 package/dist
           node packages/typebook/scripts/pack-messages-starter.ts
       - name: Qualify the downloadable starter with the installed reader
         run: node packages/typebook/scripts/qualify-messages.ts
@@ -122,8 +122,8 @@ jobs:
               sudo sed -i 's|azure.archive.ubuntu.com/ubuntu|archive.ubuntu.com/ubuntu|g' "$source"
             fi
           done
-      - run: pnpm --filter typebook exec playwright install --with-deps ${{ matrix.browser }}
-      - run: pnpm --filter typebook exec playwright test --project=${{ matrix.browser }}
+      - run: pnpm --filter typebook-docs exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm --filter typebook-docs exec playwright test --project=${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         if: ${{ failure() }}
         with:
