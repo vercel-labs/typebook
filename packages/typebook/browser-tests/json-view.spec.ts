@@ -27,6 +27,16 @@ test.use({
       '}',
       '```',
       '',
+      '```diff md',
+      ' Run `npm test`.',
+      '-Keep old notes.',
+      '+Keep updated notes.',
+      '+',
+      '+```json',
+      '+{"passed": 3}',
+      '+```',
+      '```',
+      '',
     ].join('\n'),
     'data/config.json': JSON.stringify({
       title: 'Typebook Config',
@@ -38,6 +48,9 @@ test.use({
 })
 
 test('guide JSON fences upgrade <typebook-json>, toggle Rendered/Source, and keep JSONC on code blocks', async ({ page, project }) => {
+  const pageErrors: Error[] = []
+  page.on('pageerror', (error) => { pageErrors.push(error) })
+
   await page.goto(`${project.origin}getting-started/index.html`)
 
   const block = page.locator('[data-json-block]').first()
@@ -50,6 +63,15 @@ test('guide JSON fences upgrade <typebook-json>, toggle Rendered/Source, and kee
   await expect(sourceBtn).toHaveAttribute('aria-pressed', 'false')
   await expect(viewer).toBeVisible()
   await expect(viewer.locator('.json-properties')).toContainText('typebook-demo')
+
+  // Both a standalone JSON block and a prose diff (which also renders `<typebook-json>`)
+  // load cleanly on the same page without duplicate custom-element registration errors.
+  const diffFigure = page.locator('[data-prose-diff]').first()
+  const prose = diffFigure.locator('typebook-prose')
+  await expect(prose).toBeVisible()
+  await expect(prose.locator('ins')).toContainText('updated')
+  await expect(prose.locator('typebook-json .json-properties')).toContainText('3')
+  expect(pageErrors).toEqual([])
 
   // Switch to Source view and confirm Shiki-highlighted source is shown.
   await sourceBtn.click()
