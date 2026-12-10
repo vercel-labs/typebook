@@ -98,6 +98,51 @@ message.author.name
 Inspect `message.author.name`. The reader computes its type from this example's
 own code.
 
+## Explore structured JSON
+
+Plain `json` fences and whole-file JSON excerpts (`<<< path.json`) render
+interactively by default, with a **Rendered / Source** toggle and **Copy** in
+the header. Valid `.json` files in **Files** open the same way—switch to
+**Source** any time, or link straight to a line (`#L12`) to open the source view
+directly:
+
+:::: markdown-example
+```json
+{
+  "release": "v0.1.0-alpha.0",
+  "tags": ["alpha", "public"],
+  "checks": {
+    "status": "passed",
+    "browsers": ["chromium", "firefox", "webkit"],
+    "durationMs": 4200
+  },
+  "integrity": "sha512-amUdbwyL0n/kuQlqa8LFpVBggfWMj2AivGgkivwFak3V+v+tYa5TaEcbt5rduqeMsqrHhTp938EA7Pt4LQRAxg==",
+  "notes": "First line\nSecond line with \"quotes\" and\ta tab",
+  "payload": "{\"event\":\"release.published\",\"package\":\"typebook-docs\",\"provenance\":true}"
+}
+```
+::::
+
+The interactive viewer adapts each value to what it holds and how much width is
+available:
+
+- **Adaptive collections:** Small objects and arrays stay inline when they fit
+  on one line; deeper collections expand and collapse as native disclosure
+  groups, showing a compact field preview while closed.
+- **Embedded JSON strings:** A string containing valid JSON (like `payload`
+  above) is badged `JSON string` and rendered as its own inspectable tree, with
+  **Show original text** to flip back to the raw string.
+- **Long tokens:** Unbroken values such as hashes or long URLs (like `integrity`)
+  truncate cleanly in the middle with a `↗` button to reveal the full string,
+  copy it, or collapse it back.
+- **Escapes and control characters:** Multi-line or escaped strings (like
+  `notes`) display as readable text with visible tab/control markers and a
+  **Show escapes** toggle for the literal JSON encoding.
+
+JSONC snippets with comments stay on the standard highlighted code block
+automatically, and `pick=` excerpts stay highlighted so omitted-field markers
+remain visible. Without JavaScript, the highlighted source is shown directly.
+
 ## Let the reader browse related files
 
 When an explanation spans several files, list them in a `tree` fence. `source=`
