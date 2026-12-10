@@ -26,7 +26,7 @@ import { fingerprint, type Fingerprint, type Freshness } from './fingerprint.ts'
 import type { LinkTarget } from './fragments.ts'
 import { frontmatterList, splitFrontmatter } from './frontmatter.ts'
 import { allDocuments, documentByFile, findGuide, guideCatalog, type GuideCatalog, type GuideDocument, type OnboardingChapter } from './guide-catalog.ts'
-import { apiDestination, apiLink, declarationRequests, checkedExamples, fileNames, inspectableLanguage, orientationNames, renderMarkdown, sourceLineLink, withTrailingMarkup, type LinkContext, type OrientationOccurrence, type RenderedMarkdown } from './guides.ts'
+import { apiDestination, apiLink, declarationRequests, checkedExamples, fileNames, inspectableLanguage, isRenderableJson, orientationNames, renderMarkdown, sourceLineLink, withTrailingMarkup, type LinkContext, type OrientationOccurrence, type RenderedMarkdown } from './guides.ts'
 import { hasElisions, hoverSignature, nameInspection, parseHover, projectRelativePaths, type NameDisplay, type NameInspection } from './inspection.ts'
 import { hoverLengths, type HoverBudget } from './hover-budget.ts'
 import type { InspectionLimit } from './inspection.ts'
@@ -59,6 +59,7 @@ import {
   renderModulePage,
   renderChapter,
   renderDirectory,
+  renderJsonFilePage,
   renderMarkdownFilePage,
   renderPlaceholder,
   renderSearchPage,
@@ -752,6 +753,7 @@ export class DocumentationSite {
       current: view.file === file,
     }))
     const markdown = path.extname(file) === '.md'
+    const json = path.extname(file) === '.json' && isRenderableJson(text)
     const place: FilePlace = {
       crumbs: fileCrumbs(url, isPackageSource(file) ? sourceLabel(file) : file, files.list),
       views,
@@ -768,7 +770,9 @@ export class DocumentationSite {
       outline: renderOutline([]).text,
       main: markdown
         ? renderMarkdownFilePage(file, (await this.renderAuthored(url, file, text, reads)).html, lines, place).text
-        : renderSourcePage(file, lines, names.length > 0, place, imports).text,
+        : json
+          ? renderJsonFilePage(file, text, lines, place).text
+          : renderSourcePage(file, lines, names.length > 0, place, imports).text,
       declarations: [],
     }
   }

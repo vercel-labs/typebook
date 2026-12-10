@@ -390,7 +390,7 @@ async function inlineLayoutStylesheet(): Promise<string> {
 export async function bundleAssets(options: { readonly sourcemap: boolean } = { sourcemap: true }): Promise<Map<string, Asset>> {
   // Only a development checkout has esbuild; an installed reader serves the assets its package holds.
   const { build } = await import('esbuild')
-  const [bundle, worker, prose] = await Promise.all([
+  const [bundle, worker, components] = await Promise.all([
     build({
       entryPoints: [path.join(implementation, 'src/reader/main.ts')],
       bundle: true,
@@ -413,9 +413,17 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
       absWorkingDir: implementation,
       logLevel: 'warning',
     }),
+    // Bundle lazy Lit components together with splitting so shared `@typebook/json`
+    // and `lit` code loads once and `typebook-json` is never defined twice.
     build({
-      entryPoints: [path.join(implementation, 'src/reader/prose-component.ts')],
+      entryPoints: {
+        'prose-diff': path.join(implementation, 'src/reader/prose-component.ts'),
+        'json-view': path.join(implementation, 'src/reader/json-component.ts'),
+      },
+      outdir: implementation,
       bundle: true,
+      splitting: true,
+      chunkNames: 'chunks/[name]-[hash]',
       write: false,
       format: 'esm',
       target: 'es2022',
@@ -436,11 +444,14 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
     await readFile(path.join(implementation, 'src/reader/reader.css'), 'utf8'),
   ].join('\n')
   const assets = new Map<string, Asset>([
-    ['prose-diff.js', { type: types['.js']!, body: prose.outputFiles[0]!.text }],
     ['reader.js', { type: types['.js']!, body: bundle.outputFiles[0]!.text }],
     ['reader.css', { type: types['.css']!, body: css }],
     ['search-worker.js', { type: types['.js']!, body: worker.outputFiles[0]!.text }],
   ])
+  const componentFiles = [...components.outputFiles]
+    .map((file) => ({ name: path.relative(implementation, file.path).split(path.sep).join('/'), body: file.text }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  for (const { name, body } of componentFiles) assets.set(name, { type: types[path.extname(name)]!, body })
   for (const font of ['Geist-Variable.woff2', 'GeistMono-Variable.woff2'])
     assets.set(`fonts/${font}`, { type: types['.woff2']!, body: await readFile(path.join(implementation, 'fonts', font)) })
   return assets

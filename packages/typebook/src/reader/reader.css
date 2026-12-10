@@ -1313,8 +1313,9 @@ axiomatic-layout > .file-heading {
   color: var(--color-text);
   box-shadow: 0 1px 3px #0002;
 }
-.prose-diff typebook-prose {
-  padding: 18px;
+.prose-diff typebook-prose,
+.json-block typebook-json,
+.json-file-rendered typebook-json {
   font: inherit;
   --typebook-evidence-scheme: var(--code-ui-scheme);
   --typebook-evidence-fg: var(--color-text);
@@ -1324,6 +1325,46 @@ axiomatic-layout > .file-heading {
   --typebook-evidence-border: var(--color-accent);
   --typebook-evidence-font: var(--code-ui-sans);
   --typebook-evidence-mono: var(--code-ui-mono);
+}
+.prose-diff typebook-prose {
+  padding: 18px;
+}
+.json-block {
+  margin-block: var(--space-related);
+  border: 1px solid var(--color-accent);
+  border-radius: 8px;
+  background: var(--color-background);
+  overflow: hidden;
+}
+.json-block-rendered {
+  padding: 2px 4px;
+}
+.json-block-source > .code-block {
+  margin-block: 0;
+  border: 0;
+  border-radius: 0;
+}
+.json-file-rendered {
+  margin-block: var(--space-related);
+}
+.json-fallback {
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  font-family: var(--code-ui-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre;
+}
+@media (scripting: none) {
+  [data-json-block] [data-json-panel='rendered'],
+  .json-file-rendered {
+    display: none;
+  }
+  [data-json-block] [data-json-panel='source'][hidden],
+  #file-source[hidden] {
+    display: block;
+  }
 }
 .diff-original { padding: 10px 18px; border-top: 1px solid var(--color-accent); font-size: 13px; }
 .diff-original summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; color: var(--color-text-aside); }

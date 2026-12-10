@@ -151,6 +151,20 @@ export function declarationRequests(source: string): readonly { file: string; se
   return requests
 }
 
+const MAX_RENDERABLE_JSON_BYTES = 512 * 1024
+
+/** True when `text` is a bounded, strictly valid JSON document suitable for `<typebook-json>`. */
+export function isRenderableJson(text: string): boolean {
+  const trimmed = text.trim()
+  if (!trimmed || trimmed.length > MAX_RENDERABLE_JSON_BYTES) return false
+  try {
+    JSON.parse(trimmed)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function renderMarkdown(source: string, context: LinkContext): RenderedMarkdown {
   const figureMedia: FigureMedia = context.media ?? Object.assign((name: string) => {
     const destination = resolveLink(`media/${name}`, context)
@@ -382,7 +396,11 @@ function createMarkdown(): MarkdownIt {
     if (excerpt) return sourceExcerpt(environment, excerpt)
     if (highlight !== undefined) throw new Error('highlight= requires a source excerpt and a named source region')
     if (pick !== undefined) throw new Error('pick= requires a source-backed JSON fence')
-    if (!flags.includes('twoslash')) return codeBlock(environment, { code: token.content.replace(/\n$/, ''), language })
+    if (!flags.includes('twoslash')) {
+      const code = token.content.replace(/\n$/, '')
+      if (language === 'json' && flags.length === 0 && isRenderableJson(code)) return jsonBlock(environment, code)
+      return codeBlock(environment, { code, language })
+    }
     // A checked example: its setup is read by the compiler and hidden from the reader.
     const index = tokens.slice(0, position).filter(isCheckedExample).length
     const example = checkedExample(token.content)
@@ -574,6 +592,9 @@ function sourceExcerpt(environment: Environment, { reference, language, highligh
     if ([...selectedLines].some((line) => !shown.includes(line))) throw new Error(`${file}: highlighted target ${highlight} must be inside the excerpt`)
     emphasized = new Set(shown.flatMap((line, index) => selectedLines.has(line) ? [index] : []))
   }
+  if (language === 'json' && highlight === undefined && callouts === undefined && !markers && region === undefined && base === undefined && isRenderableJson(excerpt.excerpt)) {
+    return `<figure class="source-excerpt">${jsonBlock(environment, excerpt.excerpt, { title: title(excerpt.line), identity: `excerpt:${reference}:${id ?? ''}` })}</figure>\n`
+  }
   const inspection = names.length ? ` data-inspection-file="${escapeHtml(file)}"` : ''
   return `<figure class="source-excerpt"${inspection}>${codeBlock(environment, { code: excerpt.excerpt, language, names, identity: `excerpt:${reference}:${id ?? ""}`, title: title(excerpt.line), callouts: located, ...(emphasized ? { emphasized } : {}) })}${names.length ? typeHint(environment) : ''}</figure>\n`
 }
@@ -750,6 +771,32 @@ function codeBlock(environment: Environment, panel: CodePanel): string {
     })
   }
   return codePanel(panel.sharedHeader ? undefined : panel.title ?? languageLabel(language), markup, language === 'md' || language === 'markdown', Boolean(imports))
+}
+
+/** Interactive `<typebook-json>` view for valid JSON guide blocks, with a Rendered / Source toggle and copyable source. */
+function jsonBlock(environment: Environment, code: string, options: { readonly title?: string; readonly identity?: string } = {}): string {
+  const key = `json-${fingerprint(options.identity ?? code, 'json')}`
+  const occurrence = environment.ids.get(key) ?? 0
+  environment.ids.set(key, occurrence + 1)
+  const identity = `${key}-${occurrence}`
+  const title = options.title ?? languageLabel('json')
+  const toggle =
+    `<span class="segmented" role="group" aria-label="JSON view">` +
+    `<button type="button" data-json-mode="rendered" aria-pressed="true">Rendered</button>` +
+    `<button type="button" data-json-mode="source" aria-pressed="false">Source</button>` +
+    `</span>`
+  const header =
+    `<div class="code-actions">${title}<span class="code-tools">${toggle}` +
+    `<button type="button" class="copy-code" data-copy-code aria-label="Copy code"><span>Copy</span></button>` +
+    `</span></div>`
+  const source = codeBlock(environment, { code, language: 'json', sharedHeader: true, ...(options.identity ? { identity: options.identity } : {}) })
+  return (
+    `<div class="json-block" data-json-block data-json-mode="rendered" data-json-view data-json="${escapeHtml(code.trim())}" data-json-identity="${escapeHtml(identity)}">` +
+    header +
+    `<div class="json-block-rendered" data-json-panel="rendered"><typebook-json><pre class="json-fallback">${escapeHtml(code)}</pre></typebook-json></div>` +
+    `<div class="json-block-source" data-json-panel="source" hidden>${source}</div>` +
+    `</div>\n`
+  )
 }
 
 /** File identity and actions share one header in excerpts and previews. */

@@ -82,7 +82,9 @@ Each of these pages teaches one kind of connection, with examples you can copy:
   [chosen fields of a JSON file](show-code-examples.md#show-part-of-a-json-file).
   You can also write a
   [standalone example](show-code-examples.md#write-a-standalone-example) with
-  inspectable types, let readers
+  inspectable types,
+  [explore structured JSON](show-code-examples.md#explore-structured-json),
+  let readers
   [browse related files](show-code-examples.md#let-the-reader-browse-related-files),
   and show
   [Markdown beside its result](show-code-examples.md#show-markdown-beside-its-result).

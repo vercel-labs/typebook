@@ -482,3 +482,21 @@ test('figure and test-result captions reject callouts with a clear scope diagnos
   const legend = `::: screenshot media/a.png\nalt: A\n\n1. (10%, 10%) ${reference}\n:::`
   assert.throws(() => renderMarkdown(`${legend}\n\n${excerpt}`, ctx), /Code callouts are not supported in screenshot captions/)
 })
+
+test('valid JSON fences and whole-file JSON excerpts render with <typebook-json> and keep JSONC on code blocks', () => {
+  const valid = renderMarkdown('```json\n{"name": "typebook", "ok": true}\n```\n', context).html
+  assert.match(valid, /<div class="json-block"[^>]*data-json-block[^>]*data-json-view/)
+  assert.match(valid, /<typebook-json>/)
+  assert.match(valid, /data-json-mode="rendered"[^>]*aria-pressed="true"/)
+  assert.match(valid, /data-json-panel="source" hidden/)
+
+  const commented = renderMarkdown('```json\n{\n  // comment\n  "ok": true\n}\n```\n', context).html
+  assert.doesNotMatch(commented, /data-json-block/)
+  assert.match(commented, /<div class="code-block">/)
+
+  const sourceCtx = { ...context, exists: () => true, source: () => '{"title":"Example","count":2}\n' }
+  const whole = renderMarkdown('```json source=examples/data.json\n```\n', sourceCtx).html
+  assert.match(whole, /<figure class="source-excerpt"><div class="json-block"[^>]*data-json-block/)
+  assert.match(whole, /data-destination="source"/)
+  assert.match(whole, /data\.json/)
+})
