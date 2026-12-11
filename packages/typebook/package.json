@@ -1,6 +1,6 @@
 {
   "name": "typebook-docs",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "license": "Apache-2.0",
   "description": "A documentation reader for TypeScript projects: API, guides, Getting started and Files, with types that unfold in place.",
   "keywords": [

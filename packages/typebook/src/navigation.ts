@@ -58,9 +58,32 @@ export function documentationTree(
   const tree: NavigationNode[] = []
   for (const [category, modules] of byCategory) {
     const order = categories.orders?.[category] ?? []
-    const entries = modules.map((module) => ({
+    const moduleNames = new Set(modules.map((module) => module.name))
+    const subpathsByParent = new Map<string, CatalogModule[]>()
+    const topModules: CatalogModule[] = []
+    for (const module of modules) {
+      const parentName = parentModuleName(module.name, moduleNames)
+      if (parentName !== undefined) {
+        subpathsByParent.set(parentName, [...(subpathsByParent.get(parentName) ?? []), module])
+      } else {
+        topModules.push(module)
+      }
+    }
+    const buildModuleTree = (module: CatalogModule, parentKey: string, parentTitle?: string): NavigationNode => {
+      const base = moduleNode(module, index, guides, categories, homes, grouped, parentKey, parentTitle)
+      const subpaths = inAuthoredOrder(subpathsByParent.get(module.name) ?? [], (sub) => sub.name, order)
+      if (!subpaths.length) return base
+      return {
+        ...base,
+        children: [
+          ...base.children,
+          ...subpaths.map((sub) => buildModuleTree(sub, base.key, module.title)),
+        ],
+      }
+    }
+    const entries = topModules.map((module) => ({
       name: module.name,
-      node: moduleNode(module, index, guides, categories, homes, grouped, category),
+      node: buildModuleTree(module, category),
     }))
     for (const document of guides.documents)
       if ((document.category ?? uncategorized) === category)
@@ -69,6 +92,27 @@ export function documentationTree(
     tree.push({ key: category, label: category, url: undefined, code: false, children })
   }
   return inAuthoredOrder(tree, (node) => node.key, categories.categoryOrder ?? [])
+}
+
+/** Longest slash-delimited prefix of `name` that also exists as a module in the same category. */
+function parentModuleName(name: string, siblings: ReadonlySet<string>): string | undefined {
+  let slash = name.lastIndexOf('/')
+  while (slash > 0) {
+    const candidate = name.slice(0, slash)
+    if (siblings.has(candidate)) return candidate
+    slash = candidate.lastIndexOf('/')
+  }
+  return undefined
+}
+
+/** Strips a redundant `"<Parent> · "` or `"<Parent>/"` prefix when nesting a subpath module under its parent. */
+function nestedModuleLabel(title: string, parentTitle: string | undefined): string {
+  if (!parentTitle) return title
+  for (const sep of [' · ', ' / ', '/']) {
+    const prefix = `${parentTitle}${sep}`
+    if (title.startsWith(prefix) && title.length > prefix.length) return title.slice(prefix.length)
+  }
+  return title
 }
 
 /** Stable ties keep newly added and otherwise unlisted entries in their default order. */
@@ -89,6 +133,7 @@ function moduleNode(
   homes: DeclarationHomes,
   grouped: ReadonlySet<string>,
   parent: string,
+  parentTitle?: string,
 ): NavigationNode {
   const key = `${parent}$${module.title}`
   const introduction = module.introduction ? documentByFile(guides, module.introduction) : undefined
@@ -143,7 +188,7 @@ function moduleNode(
       return canonical !== undefined && !listed.has(name) && !grouped.has(canonical) && !omitted.has(name)
     })
   children.push(...entries(remaining, key))
-  return { key, label: module.title, url: module.url, code: false, children }
+  return { key, label: nestedModuleLabel(module.title, parentTitle), url: module.url, code: false, children }
 }
 
 function guideNode(document: GuideDocument, parent: string): NavigationNode {

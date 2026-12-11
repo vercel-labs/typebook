@@ -183,8 +183,9 @@ function startTheme(): void {
 type EnvironmentMount = (slot: HTMLElement) => void | Promise<void>
 
 /**
- * Lazily loads a page-declared `environmentControl` module on the first
- * `beforetoggle` opening `#theme-menu` and mounts its controls inside
+ * Lazily loads a page-declared `environmentControl` module when the reader
+ * shows intent on the theme trigger (`pointerenter` / `focusin`) or on the
+ * first `beforetoggle` opening `#theme-menu`, and mounts its controls inside
  * `[data-environment-slot]`. Pages without `data-environment-control` load
  * nothing.
  */
@@ -215,6 +216,11 @@ function startEnvironmentSlot(): void {
         loading = undefined
         console.error('Failed to load environment control module:', error)
       })
+  }
+  const trigger = document.querySelector<HTMLElement>('[popovertarget="theme-menu"]')
+  if (trigger) {
+    trigger.addEventListener('pointerenter', mount, { once: true })
+    trigger.addEventListener('focusin', mount, { once: true })
   }
   menu.addEventListener('beforetoggle', (event) => {
     if ((event as ToggleEvent).newState === 'open') mount()
