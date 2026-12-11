@@ -14,11 +14,11 @@ import { imageSize } from './image-size.ts'
 import { AnswerCache, Reads, unremembered, type Answer } from './answers.ts'
 import { publishedBy, type ApiCatalog, type ApiDeclaration, type ApiIndex, type CatalogModule } from './api-index.ts'
 import type { CompilerState, NativeCompiler } from './compiler.ts'
-import { readText } from './configuration.ts'
+import { matchSection, readText, resolveGithubRepository, type DocumentationConfiguration } from './configuration.ts'
 import { addressedRows, callables, declarationAt, definitionAt, definitions } from './declarations.ts'
 import { isPackageSource, sourceLabel } from './declaration-source.ts'
 import { hasExpansion } from './expansion.ts'
-import { frontmatterList, splitFrontmatter } from './frontmatter.ts'
+import { frontmatterEnvironmentControl, frontmatterLayout, frontmatterList, frontmatterString, splitFrontmatter, type Authored, type PageLayout } from './frontmatter.ts'
 import { allDocuments, documentByFile, findGuide, guideCatalog, type GuideCatalog, type GuideDocument, type OnboardingChapter } from './guide-catalog.ts'
 import { apiDestination, apiLink, declarationRequests, checkedExamples, fileNames, inspectableLanguage, isRenderableJson, orientationNames, renderMarkdown, sourceLineLink, withTrailingMarkup, type LinkContext, type OrientationOccurrence, type RenderedMarkdown } from './guides.ts'
 import type { CaptureMedia } from './onboarding/capture-media.ts'
@@ -68,7 +68,7 @@ import { isSourcePath } from './source-paths.ts'
 import { testPairs, type TestPairs } from './test-pairs.ts'
 import { memberPlace, orientationComment, orientationDeclarations, requireShown, resolveMap, roleChoices, type OrientationDeclaration, type OrientationMember, type RoleChoice } from './orientation.ts'
 import type { SourceTree } from './sources.ts'
-import { memberAnchor, pagePaths, relativeUrl } from './urls.ts'
+import { memberAnchor, pagePaths, relativeUrl, resolveAssetRoute } from './urls.ts'
 
 /** A page's replaceable parts, as serializable values. */
 export interface PageOutput {
@@ -77,6 +77,11 @@ export interface PageOutput {
   readonly found: boolean
   readonly url: string
   readonly section: Section
+  readonly layout?: PageLayout | undefined
+  readonly scripts?: readonly string[] | undefined
+  readonly stylesheets?: readonly string[] | undefined
+  /** Resolved module route, `null` to suppress a site default, or `undefined` to inherit it. */
+  readonly environmentControl?: string | null | undefined
   readonly title: string
   readonly main: string
   readonly navigation: string
@@ -184,7 +189,10 @@ export class DocumentationSite extends QuerySite {
    */
   async #publishes(url: string, reads: Reads): Promise<boolean> {
     const kind = pageKind(url)
-    if (!kind) return false
+    if (!kind) {
+      if (!isSourcePath(url) || !url.endsWith('.html')) return false
+      return findGuide(await this.caches.guides.read('', reads), url) !== undefined
+    }
     if (kind === 'search') return true
     if (kind === 'source') return this.isPublished(sourceFileOf(url), reads)
     if (kind === 'directory') {
@@ -234,13 +242,38 @@ export class DocumentationSite extends QuerySite {
     const output = page.value
     if (!output) return undefined
     if (output.kind === 'redirect') return { status: 200, html: redirectDocument(output) }
-    const { name, logo, favicon } = await this.caches.configuration.read('', reads)
+    const [configuration, guides] = await Promise.all([
+      this.caches.configuration.read('', reads),
+      this.caches.guides.read('', reads),
+    ])
+    const { name, logo, favicon } = configuration
     const inspection = output.declarations.length
       ? await this.withCompiler(reads, async (state) => options.portable ? state.fingerprint : state.freshness)
       : 'none'
+    const layout = output.layout ?? 'reader'
+    const scripts = layout === 'chromeless' ? (output.scripts ?? []) : [...new Set([...configuration.scripts, ...(output.scripts ?? [])])]
+    const stylesheets = layout === 'chromeless' ? (output.stylesheets ?? []) : [...new Set([...configuration.stylesheets, ...(output.stylesheets ?? [])])]
+    const environmentControl =
+      layout === 'chromeless'
+        ? undefined
+        : output.environmentControl === null
+          ? undefined
+          : (output.environmentControl ?? configuration.environmentControl)
+    const isolatedRoutes = [
+      ...configuration.passthrough.map((entry) => `${entry.to}/`),
+      ...allDocuments(guides)
+        .filter((document) => document.layout === 'chromeless')
+        .map((document) => document.url),
+    ]
     const html = renderShell({
       url,
       section: output.section,
+      sections: configuration.sections,
+      layout,
+      scripts,
+      stylesheets,
+      environmentControl,
+      ...(isolatedRoutes.length ? { isolatedRoutes } : {}),
       branding: { name, logo, favicon },
       parts: { title: output.title, main: raw(output.main), navigation: raw(output.navigation), outline: raw(output.outline) },
       context: JSON.stringify({ page: url, visible: page.fingerprint, inspection }),
@@ -252,18 +285,23 @@ export class DocumentationSite extends QuerySite {
   /** A published address's page, computed by the page cache; `page` asks it only for an address the site publishes. */
   async renderPage(url: string, reads: Reads): Promise<PageAnswer> {
     const kind = pageKind(url)
-    if (!kind) return undefined
     if (kind === 'source') return this.#sourcePage(url, reads)
     if (kind === 'directory') return this.#directoryPage(url, reads)
     if (kind === 'onboarding') return this.#onboardingPage(url, reads)
-    const tree = await this.caches.navigation.read('', reads)
+    const guides = await this.caches.guides.read('', reads)
+    const document = findGuide(guides, url)
+    if (!kind && !document) return undefined
+    const [configuration, tree] = await Promise.all([
+      this.caches.configuration.read('', reads),
+      this.caches.navigation.read('', reads),
+    ])
     const navigation = renderNavigation(tree, url, new Set(pathTo(tree, url))).text
-    const empty = { kind: 'page' as const, found: true, section: 'api' as Section, outline: renderOutline([]).text, declarations: [] as string[] }
-    if (kind === 'guide') {
-      const document = findGuide(await this.caches.guides.read('', reads), url)
-      if (!document) return missing(url, navigation)
+    const defaultSection: Section = matchSection(configuration.sections, url) ?? 'api'
+    const empty = { kind: 'page' as const, found: true, section: defaultSection, outline: renderOutline([]).text, declarations: [] as string[] }
+    if (document) {
       return { kind: 'page', found: true, url, navigation, ...(await this.#guide(url, document, reads)) }
     }
+    if (kind === 'guide') return missing(url, navigation)
     if (kind === 'search')
       // The view reads its query from the address and asks the search catalog when one is entered.
       return { ...empty, url, navigation, title: 'Search', main: renderSearchPage(url).text }
@@ -273,7 +311,7 @@ export class DocumentationSite extends QuerySite {
     const homes = await this.caches.homes.read('', reads)
     const reference = homes.pages[url]
     if (reference)
-      return { kind: 'page', found: true, url, navigation, section: 'api', ...(await this.#referencePage(url, reference, index, homes, reads)) }
+      return { kind: 'page', found: true, url, navigation, section: defaultSection, ...(await this.#referencePage(url, reference, index, homes, reads)) }
     const redirect = homes.redirects[url]
     if (redirect) {
       const { declaration, home } = redirect
@@ -298,7 +336,16 @@ export class DocumentationSite extends QuerySite {
    */
   async #referencePage(url: string, reference: ReferencePage, index: ApiCatalog, homes: DeclarationHomes, reads: Reads) {
     const module = index.modules.find((candidate) => candidate.name === reference.module)!
-    const guides = await this.caches.guides.read('', reads)
+    const [configuration, guides] = await Promise.all([
+      this.caches.configuration.read('', reads),
+      this.caches.guides.read('', reads),
+    ])
+    const githubSource = (file: string, line: number): string | undefined => {
+      if (isPackageSource(file) || !this.revision) return undefined
+      const repository = resolveGithubRepository(configuration, file, module.name)
+      if (!repository) return undefined
+      return `https://github.com/${repository}/blob/${this.revision}/${file.split('/').map(encodeURIComponent).join('/')}#L${line}`
+    }
     const view = async (name: string, anchor: string | undefined): Promise<DefinitionView> => {
       const model = await this.caches.declaration.read(name, reads)
       const addresses = definitions(model).map((definition) => definition.address)
@@ -322,6 +369,7 @@ export class DocumentationSite extends QuerySite {
         anchor,
         documentation: (markdown, context) => renderMarkdown(markdown, { ...linksIn(context?.file ?? model.source.file), jsdocBindings: context?.jsdocBindings }).html,
         hasSourcePage: (file) => sourcePages.has(file),
+        githubSource,
       }
     }
     const presented: PresentedDeclaration[] = await Promise.all(
@@ -456,11 +504,13 @@ export class DocumentationSite extends QuerySite {
       document: markdown ? await this.#documentOf(url, file, reads) : undefined,
       github: isPackageSource(file) ? undefined : await this.#github('blob', file, reads),
     }
+    const configuration = await this.caches.configuration.read('', reads)
+    const section = matchSection(configuration.sections, url) ?? 'files'
     return {
       kind: 'page',
       found: true,
       url,
-      section: 'files',
+      section,
       title: path.basename(file),
       navigation,
       outline: renderOutline([]).text,
@@ -474,10 +524,13 @@ export class DocumentationSite extends QuerySite {
   }
 
   /** A file or directory on GitHub at the sources' revision, when the project names its repository and the revision is known. */
-  async #github(kind: 'blob' | 'tree', file: string, reads: Reads): Promise<string | undefined> {
-    const repository = (await this.caches.configuration.read('', reads)).githubRepository
-    if (!repository || !this.revision) return undefined
-    return `https://github.com/${repository}/${kind}/${this.revision}/${file.split('/').map(encodeURIComponent).join('/')}`
+  async #github(kind: 'blob' | 'tree', file: string, reads: Reads, options?: { readonly module?: string; readonly line?: number }): Promise<string | undefined> {
+    if (!this.revision) return undefined
+    const configuration = await this.caches.configuration.read('', reads)
+    const repository = resolveGithubRepository(configuration, file, options?.module)
+    if (!repository) return undefined
+    const suffix = options?.line === undefined ? '' : `#L${options.line}`
+    return `https://github.com/${repository}/${kind}/${this.revision}/${file.split('/').map(encodeURIComponent).join('/')}${suffix}`
   }
 
   /** The published files, and which tests are views of their sources. */
@@ -488,10 +541,16 @@ export class DocumentationSite extends QuerySite {
 
   /** The page that presents an authored document, where the guide catalog publishes it. */
   async #documentOf(url: string, file: string, reads: Reads): Promise<FileDocument | undefined> {
-    const page = (await this.caches.guides.read('', reads)).pages[file]
+    const [configuration, guides] = await Promise.all([
+      this.caches.configuration.read('', reads),
+      this.caches.guides.read('', reads),
+    ])
+    const page = guides.pages[file]
     if (!page) return undefined
-    const section = page.startsWith('getting-started/') ? 'getting-started' : 'api'
-    return { href: relativeUrl(url, page), section, label: section === 'api' ? 'API reference' : 'Getting started' }
+    const fallback = page.startsWith('getting-started/') ? 'getting-started' : 'api'
+    const section = matchSection(configuration.sections, page) ?? fallback
+    const label = configuration.sections.find((entry) => entry.id === section)?.label ?? (section === 'api' ? 'API reference' : 'Getting started')
+    return { href: relativeUrl(url, page), section, label }
   }
 
   /**
@@ -698,8 +757,11 @@ export class DocumentationSite extends QuerySite {
 
 
   async #guide(url: string, document: GuideDocument, reads: Reads) {
-    const index = await this.caches.catalog.read('', reads)
-    const homes = await this.caches.homes.read('', reads)
+    const [configuration, index, homes] = await Promise.all([
+      this.caches.configuration.read('', reads),
+      this.caches.catalog.read('', reads),
+      this.caches.homes.read('', reads),
+    ])
     const markdown = readText(this.tree, reads, document.file)
     const authored = splitFrontmatter(markdown, document.file)
     const body = await this.renderAuthored(url, document.file, markdown, reads)
@@ -712,8 +774,9 @@ export class DocumentationSite extends QuerySite {
         return declaration && home ? [{ href: homeHref(home, url), label: declaration.name, qualifiedName: declaration.qualifiedName }] : []
       }),
     ]
+    const options = authoredPageOptions(configuration, authored, document.file, url, url === pagePaths.home ? '' : 'api')
     return {
-      section: 'api' as Section,
+      ...options,
       title: document.title,
       main: renderGuide(url, document.title, related, body).text,
       outline: renderOutline(guideOutline(body)).text,
@@ -797,11 +860,13 @@ export class DocumentationSite extends QuerySite {
             fileRow(entry, url, { current: '', url, tested: (file) => files.pairs.viewsFor(file).length > 0, destination: () => undefined }),
           ),
         }
+    const configuration = await this.caches.configuration.read('', reads)
+    const section = matchSection(configuration.sections, url) ?? 'files'
     return {
       kind: 'page',
       found: true,
       url,
-      section: 'files',
+      section,
       title: directory ? `${directory}/` : 'Files',
       navigation,
       outline: renderOutline([]).text,
@@ -825,17 +890,21 @@ export class DocumentationSite extends QuerySite {
     // The page's journey scopes its chapter list and the way on from it.
     const journey = journeys.find((candidate) => candidate.chapters.includes(chapter))!
     const navigation = renderChapters(journeys, journey, url).text
-    const body = await this.renderChapterBody(chapter, reads)
+    const configuration = await this.caches.configuration.read('', reads)
+    const markdown = await chapterMarkdown(this.tree, reads, chapter.file, chapter.page.generator !== undefined)
+    const file = chapter.page.generator ? path.join(configuration.onboarding!.root, `${chapter.page.id}.md`) : chapter.file
+    const authored = splitFrontmatter(markdown, file)
+    const body = await this.renderAuthored(chapter.url, file, markdown, reads)
     const sequence = journey.chapters.filter((candidate) => candidate.page.navigation)
     const at = sequence.indexOf(chapter)
     const previous = at > 0 ? sequence[at - 1] : undefined
     const following = at >= 0 ? sequence[at + 1] : undefined
-    const configuration = (await this.caches.configuration.read('', reads)).onboarding
+    const options = authoredPageOptions(configuration, authored, file, url, 'getting-started')
     return {
       kind: 'page',
       found: true,
       url,
-      section: 'getting-started',
+      ...options,
       title: chapter.title,
       navigation,
       outline: renderOutline(guideOutline(body)).text,
@@ -845,7 +914,7 @@ export class DocumentationSite extends QuerySite {
           previous: previous && { href: relativeUrl(url, previous.url), title: previous.title },
           next: following
             ? { href: relativeUrl(url, following.url), title: following.title, label: 'Continue' }
-            : { href: relativeUrl(url, pagePaths.home), title: configuration?.returnLabel ?? 'API reference', label: 'Return' },
+            : { href: relativeUrl(url, pagePaths.home), title: configuration.onboarding?.returnLabel ?? 'API reference', label: 'Return' },
         },
         body,
       ).text,
@@ -863,6 +932,37 @@ export class DocumentationSite extends QuerySite {
   }
 }
 
+function authoredPageOptions(
+  configuration: Pick<DocumentationConfiguration, 'sections' | 'passthrough'>,
+  authored: Authored,
+  file: string,
+  url: string,
+  fallbackSection: Section,
+): Pick<PageOutput, 'section' | 'layout' | 'scripts' | 'stylesheets' | 'environmentControl'> {
+  const dir = path.dirname(file)
+  const passthroughPrefixes = configuration.passthrough.map((entry) => entry.to)
+  const layout = frontmatterLayout(authored, file)
+  const explicitSection = frontmatterString(authored, 'section')?.trim() || undefined
+  const section: Section = explicitSection ?? matchSection(configuration.sections, url) ?? fallbackSection
+  const scripts = frontmatterList(authored, 'scripts').map((entry, position) =>
+    resolveAssetRoute(entry, dir, passthroughPrefixes, `${file}: front matter scripts[${position}]`),
+  )
+  const stylesheets = frontmatterList(authored, 'stylesheets').map((entry, position) =>
+    resolveAssetRoute(entry, dir, passthroughPrefixes, `${file}: front matter stylesheets[${position}]`),
+  )
+  const rawEnvironment = frontmatterEnvironmentControl(authored, file)
+  const environmentControl =
+    typeof rawEnvironment === 'string'
+      ? resolveAssetRoute(rawEnvironment, dir, passthroughPrefixes, `${file}: front matter environmentControl`)
+      : rawEnvironment
+  return {
+    section,
+    layout,
+    ...(scripts.length ? { scripts } : {}),
+    ...(stylesheets.length ? { stylesheets } : {}),
+    ...(environmentControl !== undefined ? { environmentControl } : {}),
+  }
+}
 /**
  * The directories above a file or directory in Files, Files first. Every directory
  * page is reached this way, whatever the tree's names lead to. A directory leads to

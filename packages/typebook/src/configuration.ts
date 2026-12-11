@@ -10,8 +10,60 @@ import type { SourceTree } from './sources.ts'
 import type { Reads } from './answers.ts'
 import type { OrientationPattern } from './orientation.ts'
 import { firstHeading, splitFrontmatter } from './frontmatter.ts'
+import { sectionIcons } from './icons.ts'
 import { isSourcePath } from './source-paths.ts'
 import { filePattern } from './file-patterns.ts'
+import { isExternalUrl, normalizeSectionHref, pagePaths, resolveAssetRoute, splitFragment } from './urls.ts'
+
+export type SectionIcon = keyof typeof sectionIcons
+
+/** One top-level section link in the site header navigation. */
+export interface NavSection {
+  readonly id: string
+  readonly label: string
+  /** Site-relative route (e.g. `manifesto/index.html`) or absolute `http(s):` URL. */
+  readonly href: string
+  readonly icon?: SectionIcon | undefined
+  /** Site-relative URL prefixes that activate this section; defaults to the href's directory. */
+  readonly match?: readonly string[] | undefined
+}
+
+/** The default three-section Typebook header navigation when `sections` is omitted. */
+export const defaultNavSections: readonly NavSection[] = [
+  { id: 'getting-started', label: 'Getting started', href: pagePaths.gettingStarted, icon: 'guide' },
+  { id: 'api', label: 'API reference', href: pagePaths.home, icon: 'api' },
+  { id: 'files', label: 'Files', href: pagePaths.files, icon: 'source' },
+]
+
+/** A static directory copied verbatim into the built site without Typebook shell chrome. */
+export interface PassthroughDirectory {
+  /** Source directory relative to the project root. */
+  readonly from: string
+  /** Destination directory prefix inside the built site (no leading or trailing slash). */
+  readonly to: string
+}
+
+/** One documented API entry point and its published module slug. */
+export interface EntryConfiguration {
+  /** Published module slug (e.g. `index`, `color`, `layout/more`). */
+  readonly module: string
+  /** Source file path relative to the project root. */
+  readonly file: string
+  /** Optional fallback module title when the source has no `@title` tag. */
+  readonly title?: string | undefined
+  /** Optional `owner/name` GitHub repository override for this package/module. */
+  readonly githubRepository?: string | undefined
+}
+
+/** Entry point syntax accepted in `typedoc.json` `entryPoints` and `typebook.json` `entries`. */
+export type AuthoredEntry =
+  | string
+  | {
+      readonly module: string
+      readonly file: string
+      readonly title?: string
+      readonly githubRepository?: string
+    }
 
 /** The authored documentation settings, read from the project's own configuration files. */
 export interface DocumentationConfiguration {
@@ -19,7 +71,7 @@ export interface DocumentationConfiguration {
   readonly tsconfig: string
   /** The documented package: examples and checked examples import it by name, and read it from its sources. */
   readonly packageRoot: string
-  readonly entries: readonly { readonly module: string; readonly file: string }[]
+  readonly entries: readonly EntryConfiguration[]
   readonly readme: string
   readonly projectDocuments: readonly string[]
   readonly categories: string | undefined
@@ -27,12 +79,24 @@ export interface DocumentationConfiguration {
   readonly referenceAliases: Readonly<Record<string, string>>
   readonly logo: { readonly light: string; readonly dark: string; readonly width: number; readonly height: number } | undefined
   readonly favicon: string | undefined
+  /** Top-level masthead navigation sections; defaults to Getting started, API reference, and Files. */
+  readonly sections: readonly NavSection[]
+  /** Site-wide ES module scripts resolved to subpath-safe site routes (or external URLs). */
+  readonly scripts: readonly string[]
+  /** Site-wide stylesheets resolved to subpath-safe site routes (or external URLs). */
+  readonly stylesheets: readonly string[]
+  /** Optional site-wide environment popover extension module route. */
+  readonly environmentControl: string | undefined
+  /** Static directories copied verbatim into the built site with zero Typebook interference. */
+  readonly passthrough: readonly PassthroughDirectory[]
   /** The Getting started chapters, when the project authors them. */
   readonly onboarding: OnboardingConfiguration | undefined
   /** Repository directories that are the source of a documentation section, and where that section is read. */
   readonly documentationRoots: readonly DocumentationRoot[]
   /** `owner/name` on GitHub, where Files links each file at the sources' revision. */
   readonly githubRepository: string | undefined
+  /** Path-prefix overrides mapping a repository directory prefix to `owner/name` on GitHub. */
+  readonly githubRepositories: Readonly<Record<string, string>>
   /** The orientation patterns declarations take roles in (orientation.ts), by pattern key. */
   readonly orientationPatterns: Readonly<Record<string, OrientationPattern>>
 }
@@ -45,7 +109,7 @@ export interface DocumentationConfiguration {
 export interface DocumentationRoot {
   /** Relative to the repository. */
   readonly path: string
-  readonly section: 'getting-started' | 'api'
+  readonly section: string
   readonly label: string
   readonly page: string | undefined
   readonly document: string | undefined
@@ -96,9 +160,24 @@ interface ReaderSettings {
   readonly name?: string
   readonly packageRoot?: string
   readonly typedoc?: string
+  readonly entries?: readonly AuthoredEntry[]
   readonly apiCategories?: string
   readonly referenceAliases?: Readonly<Record<string, string>>
   readonly onboarding?: string
+  readonly sections?: readonly {
+    readonly id?: unknown
+    readonly label?: unknown
+    readonly href?: unknown
+    readonly icon?: unknown
+    readonly match?: unknown
+  }[]
+  readonly scripts?: unknown
+  readonly stylesheets?: unknown
+  readonly environmentControl?: unknown
+  readonly passthrough?: readonly {
+    readonly from?: unknown
+    readonly to?: unknown
+  }[]
   readonly documentationRoots?: readonly {
     readonly path: string
     readonly section: string
@@ -108,6 +187,7 @@ interface ReaderSettings {
   }[]
   readonly orientationPatterns?: Readonly<Record<string, OrientationPattern>>
   readonly githubRepository?: string
+  readonly githubRepositories?: unknown
   readonly branding?: {
     readonly logo?: { readonly light: string; readonly dark: string; readonly width: number; readonly height: number }
     readonly favicon?: { readonly svg?: string }
@@ -116,7 +196,7 @@ interface ReaderSettings {
 
 interface ApiSettings {
   readonly tsconfig?: string
-  readonly entryPoints?: readonly string[]
+  readonly entryPoints?: readonly AuthoredEntry[]
   readonly readme?: string
   readonly projectDocuments?: readonly string[]
 }
@@ -184,29 +264,42 @@ export function readConfiguration(tree: SourceTree, reads: Reads): Documentation
   const apiFile = path.join(base, settings.typedoc ?? 'typedoc.json')
   const api = readJson<ApiSettings>(tree, reads, apiFile)
   const apiBase = path.dirname(apiFile)
-  const inBase = (file: string) => path.join(apiBase, file)
+  const inBase = (entry: string) => path.join(apiBase, entry)
   const logo = settings.branding?.logo
+  const passthrough = readPassthrough(settings.passthrough, file)
+  const passthroughPrefixes = passthrough.map((entry) => entry.to)
+  const sections = readSections(settings.sections, file)
+  const sectionLabels = new Map(sections.map((section) => [section.id, section.label]))
+  const scripts = readAssetList(settings.scripts, base, passthroughPrefixes, `${file}: scripts`)
+  const stylesheets = readAssetList(settings.stylesheets, base, passthroughPrefixes, `${file}: stylesheets`)
+  const environmentControl = readEnvironmentControl(settings.environmentControl, base, passthroughPrefixes, file)
+  const entries = settings.entries !== undefined
+    ? readEntries(settings.entries, base, `${file}: entries`)
+    : readEntries(api.entryPoints ?? [], apiBase, `${apiFile}: entryPoints`)
+  const githubRepositories = readGithubRepositories(settings.githubRepositories, file)
   return {
     name: settings.name ?? 'Documentation',
     tsconfig: inBase(api.tsconfig ?? 'tsconfig.json'),
     packageRoot: settings.packageRoot !== undefined ? path.normalize(path.join(base, settings.packageRoot)) : '.',
-    entries: (api.entryPoints ?? []).map((entry) => ({
-      module: path.basename(entry, path.extname(entry)),
-      file: inBase(entry),
-    })),
+    entries,
     readme: inBase(api.readme ?? 'README.md'),
     projectDocuments: (api.projectDocuments ?? []).map(inBase),
     categories: settings.apiCategories ? path.join(base, settings.apiCategories) : undefined,
     referenceAliases: settings.referenceAliases ?? {},
     logo: logo && { ...logo, light: path.join(base, logo.light), dark: path.join(base, logo.dark) },
     favicon: settings.branding?.favicon?.svg && path.join(base, settings.branding.favicon.svg),
+    sections,
+    scripts,
+    stylesheets,
+    environmentControl,
+    passthrough,
     onboarding: settings.onboarding ? readOnboarding(tree, reads, base, settings) : undefined,
     documentationRoots: (settings.documentationRoots ?? []).flatMap((root): DocumentationRoot[] =>
-      root.section === 'getting-started' || root.section === 'api'
+      typeof root.section === 'string' && root.section.trim()
         ? [{
             path: path.normalize(root.path),
             section: root.section,
-            label: root.label ?? (root.section === 'api' ? 'API reference' : 'Getting started'),
+            label: root.label ?? sectionLabels.get(root.section) ?? (root.section === 'api' ? 'API reference' : root.section === 'getting-started' ? 'Getting started' : root.section),
             page: root.page,
             document: root.document && path.normalize(root.document),
           }]
@@ -214,7 +307,229 @@ export function readConfiguration(tree: SourceTree, reads: Reads): Documentation
     ),
     orientationPatterns: settings.orientationPatterns ?? {},
     githubRepository: settings.githubRepository,
+    githubRepositories,
   }
+}
+
+/** Resolves which configured navigation section matches `url` by exact href or longest prefix. */
+export function matchSection(sections: readonly NavSection[], url: string): string | undefined {
+  let bestId: string | undefined
+  let bestScore = -1
+  for (const section of sections) {
+    if (isExternalUrl(section.href)) continue
+    const [hrefPath] = splitFragment(section.href)
+    if (hrefPath === url) {
+      const score = url.length + 10_000
+      if (score > bestScore) {
+        bestId = section.id
+        bestScore = score
+      }
+    }
+    const prefixes = section.match ?? defaultSectionPrefixes(hrefPath)
+    for (const rawPrefix of prefixes) {
+      const prefix = rawPrefix.replace(/^\/+/, '')
+      if (!prefix) continue
+      const matches = prefix.endsWith('/')
+        ? url.startsWith(prefix)
+        : url === prefix || url.startsWith(`${prefix}/`)
+      if (matches && prefix.length > bestScore) {
+        bestId = section.id
+        bestScore = prefix.length
+      }
+    }
+  }
+  return bestId
+}
+
+function defaultSectionPrefixes(hrefPath: string): readonly string[] {
+  const dir = path.dirname(hrefPath)
+  return dir === '.' ? [] : [`${dir}/`]
+}
+
+/**
+ * Resolves the GitHub `owner/name` repository for `file` (and optionally an API
+ * `moduleName`), checking explicit `entry.githubRepository` / longest prefix in
+ * `githubRepositories`, and falling back to site-wide `githubRepository`.
+ */
+export function resolveGithubRepository(
+  configuration: Pick<DocumentationConfiguration, 'entries' | 'githubRepository' | 'githubRepositories'>,
+  file: string,
+  moduleName?: string,
+): string | undefined {
+  const normalized = file.replace(/^\/+/, '').replace(/\/+$/, '')
+  let bestScore = -1
+  let bestRepo: string | undefined
+  for (const [prefix, repo] of Object.entries(configuration.githubRepositories)) {
+    if ((normalized === prefix || normalized.startsWith(`${prefix}/`)) && prefix.length > bestScore) {
+      bestScore = prefix.length
+      bestRepo = repo
+    }
+  }
+  for (const entry of configuration.entries) {
+    if (!entry.githubRepository) continue
+    if (normalized === entry.file) {
+      return entry.githubRepository
+    }
+    const dir = path.dirname(entry.file)
+    if (dir !== '.' && (normalized === dir || normalized.startsWith(`${dir}/`)) && dir.length > bestScore) {
+      bestScore = dir.length
+      bestRepo = entry.githubRepository
+    }
+  }
+  if (bestRepo !== undefined) return bestRepo
+  if (moduleName !== undefined) {
+    const byModule = configuration.entries.find((entry) => entry.module === moduleName)?.githubRepository
+    if (byModule !== undefined) return byModule
+  }
+  return configuration.githubRepository
+}
+
+const reservedPassthroughTargets = new Set(['_reader', '_media', '_capture'])
+
+function readSections(raw: ReaderSettings['sections'], file: string): readonly NavSection[] {
+  if (raw === undefined) return defaultNavSections
+  if (!Array.isArray(raw)) throw new Error(`${file}: sections must be an array`)
+  const ids = new Set<string>()
+  return raw.map((item, index) => {
+    const labelPrefix = `${file}: sections[${index}]`
+    if (!isRecord(item)) throw new Error(`${labelPrefix} must be an object`)
+    if (typeof item['id'] !== 'string' || !item['id'].trim()) throw new Error(`${labelPrefix}.id must be a non-empty string`)
+    if (typeof item['label'] !== 'string' || !item['label'].trim()) throw new Error(`${labelPrefix}.label must be a non-empty string`)
+    if (typeof item['href'] !== 'string' || !item['href'].trim()) throw new Error(`${labelPrefix}.href must be a non-empty string`)
+    const id = item['id'].trim()
+    if (ids.has(id)) throw new Error(`${file}: duplicate section id ${JSON.stringify(id)}`)
+    ids.add(id)
+    let icon: SectionIcon | undefined
+    if (item['icon'] !== undefined) {
+      if (typeof item['icon'] !== 'string' || !(item['icon'] in sectionIcons))
+        throw new Error(`${labelPrefix}.icon must be one of ${Object.keys(sectionIcons).join(', ')}; got ${JSON.stringify(item['icon'])}`)
+      icon = item['icon'] as SectionIcon
+    }
+    let match: readonly string[] | undefined
+    if (item['match'] !== undefined) {
+      if (!Array.isArray(item['match']) || item['match'].some((prefix) => typeof prefix !== 'string' || !prefix.trim()))
+        throw new Error(`${labelPrefix}.match must be an array of non-empty URL prefixes`)
+      match = (item['match'] as string[]).map((prefix, matchIndex) => {
+        const cleaned = prefix.trim().replace(/^\/+/, '')
+        const candidate = cleaned.endsWith('/') ? cleaned.slice(0, -1) : cleaned
+        if (!isSourcePath(candidate))
+          throw new Error(`${labelPrefix}.match[${matchIndex}] must be a site-relative URL prefix without "." or ".."; got ${JSON.stringify(prefix)}`)
+        return cleaned
+      })
+    }
+    return {
+      id,
+      label: item['label'].trim(),
+      href: normalizeSectionHref(item['href'], `${labelPrefix}.href`),
+      ...(icon !== undefined ? { icon } : {}),
+      ...(match !== undefined ? { match } : {}),
+    }
+  })
+}
+
+function readPassthrough(raw: ReaderSettings['passthrough'], file: string): readonly PassthroughDirectory[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) throw new Error(`${file}: passthrough must be an array of { from, to } objects`)
+  const targets: string[] = []
+  return raw.map((item, index) => {
+    const labelPrefix = `${file}: passthrough[${index}]`
+    if (!isRecord(item)) throw new Error(`${labelPrefix} must be an object with "from" and "to" strings`)
+    if (typeof item['from'] !== 'string' || !item['from'].trim()) throw new Error(`${labelPrefix}.from must be a non-empty directory path`)
+    if (typeof item['to'] !== 'string' || !item['to'].trim()) throw new Error(`${labelPrefix}.to must be a non-empty output directory path`)
+    const from = item['from'].trim().replace(/\/+$/, '')
+    const to = item['to'].trim().replace(/^\/+/, '').replace(/\/+$/, '')
+    if (!isSourcePath(from)) throw new Error(`${labelPrefix}.from must be a project-relative path without "." or ".."; got ${JSON.stringify(item['from'])}`)
+    if (!isSourcePath(to)) throw new Error(`${labelPrefix}.to must be a site-relative path without "." or ".."; got ${JSON.stringify(item['to'])}`)
+    if (reservedPassthroughTargets.has(to.split('/')[0]!))
+      throw new Error(`${labelPrefix}.to cannot target reserved prefix ${to.split('/')[0]}/`)
+    for (const existing of targets) {
+      if (existing === to || existing.startsWith(`${to}/`) || to.startsWith(`${existing}/`))
+        throw new Error(`${file}: passthrough target ${JSON.stringify(to)} overlaps with ${JSON.stringify(existing)}`)
+    }
+    targets.push(to)
+    return { from, to }
+  })
+}
+
+function readAssetList(
+  raw: unknown,
+  fromDirectory: string,
+  passthroughPrefixes: readonly string[],
+  label: string,
+): readonly string[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw) || raw.some((entry) => typeof entry !== 'string'))
+    throw new Error(`${label} must be an array of strings`)
+  const resolved = (raw as string[]).map((entry, index) =>
+    resolveAssetRoute(entry, fromDirectory, passthroughPrefixes, `${label}[${index}]`),
+  )
+  return [...new Set(resolved)]
+}
+
+function readEnvironmentControl(
+  raw: unknown,
+  fromDirectory: string,
+  passthroughPrefixes: readonly string[],
+  file: string,
+): string | undefined {
+  if (raw === undefined || raw === null) return undefined
+  if (typeof raw !== 'string' || !raw.trim())
+    throw new Error(`${file}: environmentControl must be a non-empty string`)
+  return resolveAssetRoute(raw, fromDirectory, passthroughPrefixes, `${file}: environmentControl`)
+}
+
+function readEntries(raw: unknown, fromDirectory: string, label: string): readonly EntryConfiguration[] {
+  if (!Array.isArray(raw)) throw new Error(`${label} must be an array`)
+  const seen = new Map<string, string>()
+  return raw.map((item, index): EntryConfiguration => {
+    const itemLabel = `${label}[${index}]`
+    let entry: EntryConfiguration
+    if (typeof item === 'string') {
+      if (!item.trim()) throw new Error(`${itemLabel} must be a non-empty file path`)
+      const resolvedFile = path.normalize(path.join(fromDirectory, item))
+      entry = {
+        module: path.basename(item, path.extname(item)),
+        file: resolvedFile,
+      }
+    } else if (isRecord(item)) {
+      if (typeof item['module'] !== 'string' || !isSourcePath(item['module'].trim()))
+        throw new Error(`${itemLabel}.module must be a clean module slug (e.g. "color" or "layout/more"); got ${JSON.stringify(item['module'])}`)
+      if (typeof item['file'] !== 'string' || !item['file'].trim())
+        throw new Error(`${itemLabel}.file must be a non-empty file path`)
+      if (item['title'] !== undefined && (typeof item['title'] !== 'string' || !item['title'].trim()))
+        throw new Error(`${itemLabel}.title must be a non-empty string`)
+      if (item['githubRepository'] !== undefined && (typeof item['githubRepository'] !== 'string' || !item['githubRepository'].trim()))
+        throw new Error(`${itemLabel}.githubRepository must be a non-empty "owner/name" string`)
+      entry = {
+        module: item['module'].trim(),
+        file: path.normalize(path.join(fromDirectory, item['file'].trim())),
+        ...(typeof item['title'] === 'string' ? { title: item['title'].trim() } : {}),
+        ...(typeof item['githubRepository'] === 'string' ? { githubRepository: item['githubRepository'].trim() } : {}),
+      }
+    } else {
+      throw new Error(`${itemLabel} must be a file path string or a { module, file } object`)
+    }
+    const existing = seen.get(entry.module)
+    if (existing !== undefined)
+      throw new Error(`${label}: duplicate API module ${JSON.stringify(entry.module)} from ${existing} and ${entry.file}; assign distinct { module, file } names`)
+    seen.set(entry.module, entry.file)
+    return entry
+  })
+}
+
+function readGithubRepositories(raw: unknown, file: string): Readonly<Record<string, string>> {
+  if (raw === undefined) return {}
+  if (!isRecord(raw)) throw new Error(`${file}: githubRepositories must be an object mapping path prefixes to "owner/repo" strings`)
+  const result: Record<string, string> = {}
+  for (const [rawPrefix, repo] of Object.entries(raw)) {
+    const prefix = rawPrefix.trim().replace(/^\/+/, '').replace(/\/+$/, '')
+    if (!isSourcePath(prefix))
+      throw new Error(`${file}: githubRepositories prefix must be a project-relative directory without "." or ".."; got ${JSON.stringify(rawPrefix)}`)
+    if (typeof repo !== 'string' || !repo.trim())
+      throw new Error(`${file}: githubRepositories[${JSON.stringify(rawPrefix)}] must be a non-empty "owner/repo" string`)
+    result[prefix] = repo.trim()
+  }
+  return result
 }
 
 /** A chapter as a chapter catalog declares it. Only `id` is required. */

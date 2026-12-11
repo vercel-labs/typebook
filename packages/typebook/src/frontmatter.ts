@@ -1,4 +1,8 @@
 import { parseDocument } from 'yaml'
+import { normalizePermalink } from './urls.ts'
+
+export const pageLayouts = ['reader', 'editorial', 'lab', 'chromeless'] as const
+export type PageLayout = (typeof pageLayouts)[number]
 
 export interface Authored {
   readonly frontmatter: Readonly<Record<string, unknown>>
@@ -52,6 +56,36 @@ export function frontmatterList(authored: Authored, key: string): readonly strin
   if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string'))
     throw new Error(`front matter ${key} must be a list of strings`)
   return value as string[]
+}
+
+/** The page layout mode declared in front matter; defaults to `'reader'`. */
+export function frontmatterLayout(authored: Authored, file: string): PageLayout {
+  const value = authored.frontmatter['layout']
+  if (value === undefined || value === null) return 'reader'
+  if (typeof value === 'string' && (pageLayouts as readonly string[]).includes(value)) return value as PageLayout
+  throw new Error(`${file}: front matter layout must be one of ${pageLayouts.join(', ')}; got ${JSON.stringify(value)}`)
+}
+
+/** An optional explicit site-relative HTML permalink declared in front matter. */
+export function frontmatterPermalink(authored: Authored, file: string): string | undefined {
+  const value = authored.frontmatter['permalink']
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string') throw new Error(`${file}: front matter permalink must be a string`)
+  return normalizePermalink(value, `${file}: front matter permalink`)
+}
+
+/**
+ * An optional `environmentControl` module path declared in front matter.
+ * Returns `undefined` when omitted (inherit site default), `null` when
+ * explicitly disabled (`false` or `null`), or the authored module specifier.
+ */
+export function frontmatterEnvironmentControl(authored: Authored, file: string): string | null | undefined {
+  if (!Object.hasOwn(authored.frontmatter, 'environmentControl')) return undefined
+  const value = authored.frontmatter['environmentControl']
+  if (value === undefined) return undefined
+  if (value === null || value === false) return null
+  if (typeof value === 'string' && value.trim()) return value.trim()
+  throw new Error(`${file}: front matter environmentControl must be a non-empty string or false`)
 }
 
 /** The text of the `# Heading` a document's body opens with, as authored. */

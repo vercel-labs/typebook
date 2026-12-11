@@ -13,7 +13,8 @@ import type { PackageSources } from './examples.ts'
 import { answerQuery, queryRoute } from './reader-answers.ts'
 import { CaptureMedia } from './onboarding/capture-media.ts'
 import { DocumentationSite } from './site.ts'
-import { hasInventory, isListed } from './source-files.ts'
+import { hasInventory, isContainedFile, isListed } from './source-files.ts'
+import { isSourcePath } from './source-paths.ts'
 import { SourceTree } from './sources.ts'
 import { relativeUrl } from './urls.ts'
 import { openRevisionStream } from './revision-stream.ts'
@@ -91,13 +92,20 @@ export interface DevelopmentReader {
 const types: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.json': 'application/json',
+  '.map': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+  '.wasm': 'application/wasm',
   '.zip': 'application/zip',
   '.mp4': 'video/mp4',
   '.vtt': 'text/vtt; charset=utf-8',
@@ -157,7 +165,20 @@ export async function openReader(options: ReaderOptions): Promise<Reader> {
     if (route.startsWith('_capture/')) {
       const media = await site.mediaFile(route.slice('_capture/'.length), reads)
       if (media?.kind !== 'capture') return undefined
-      return { status: 200, type: types[path.extname(media.file)] ?? 'application/octet-stream', file: media.file }
+      return { status: 200, type: types[path.extname(media.file).toLowerCase()] ?? 'application/octet-stream', file: media.file }
+    }
+    const configuration = await site.caches.configuration.read('', reads)
+    for (const entry of configuration.passthrough) {
+      if (!route.startsWith(`${entry.to}/`)) continue
+      const relative = route.slice(entry.to.length + 1)
+      if (!isSourcePath(relative)) return undefined
+      const source = path.posix.join(entry.from, relative)
+      if (!isContainedFile(tree.root, source)) return undefined
+      return {
+        status: 200,
+        type: types[path.extname(relative).toLowerCase()] ?? 'application/octet-stream',
+        file: path.join(tree.root, source),
+      }
     }
     const document = await site.document(route, { ...options, reads })
     return document && { status: document.status, type: types['.html']!, body: document.html }

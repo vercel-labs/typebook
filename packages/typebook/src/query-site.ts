@@ -93,7 +93,7 @@ export class QuerySite {
     if (this.#closing.signal.aborted) throw new Error('The documentation site is closed')
     const configuration = (await this.caches.configuration.get('', reads)).value
     this.#closing.signal.throwIfAborted()
-    const key = JSON.stringify([configuration.tsconfig, configuration.entries, configuration.packageRoot])
+    const key = JSON.stringify([configuration.tsconfig, configuration.entries.map((entry) => entry.file), configuration.packageRoot])
     if (this.#compiler?.key !== key) {
       const previous = this.#compiler
       this.#compiler = {

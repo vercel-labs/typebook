@@ -199,7 +199,7 @@ async function apiModule(
   const comment = moduleComment(entry.file, tree.text(entry.file))
   return {
     name: entry.module,
-    title: comment.title ?? entry.module,
+    title: comment.title ?? entry.title ?? entry.module,
     file: entry.file,
     url: pagePaths.module(entry.module),
     category: comment.category,

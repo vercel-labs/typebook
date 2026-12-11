@@ -29,7 +29,7 @@ import { symbolIcon } from '../shared/symbol-icon/render.ts'
 import { isRecognizedSource } from '../source-files.ts'
 import { sourceLabel } from '../declaration-source.ts'
 import { memberAnchor, pagePaths, relativeUrl, slug } from '../urls.ts'
-import type { OutlineItem } from './shell.ts'
+import type { OutlineItem, Section } from './shell.ts'
 import { navigationLabel } from './navigation-label.ts'
 
 export interface RelatedLink {
@@ -85,6 +85,8 @@ export interface DefinitionView {
   readonly documentation: (markdown: string, context?: DocumentationContext) => string
   /** Whether Files has a page for `file`, which an inherited signature's source may be written in. */
   readonly hasSourcePage: (file: string) => boolean
+  /** Optional GitHub blob link for `file` at `line`, resolved per package prefix when revision is known. */
+  readonly githubSource?: ((file: string, line: number) => string | undefined) | undefined
 }
 
 /** A declaration presented with the supporting definitions its page shows after it. */
@@ -266,7 +268,12 @@ function definitionContent(url: string, view: DefinitionView, rendering: PageRen
     address: model.qualifiedName,
     label: model.name,
     signature: model.signature,
-    source: sourceReference(url, model.source, model.source.mapped || isRecognizedSource(model.source.file)),
+    source: sourceReference(
+      url,
+      model.source,
+      model.source.mapped || isRecognizedSource(model.source.file),
+      view.githubSource?.(model.source.file, model.source.line),
+    ),
   })
   // Without a member list, its addresses lead to the compact definition.
   // Constructors always have their own rows, even when there are no other members.
@@ -333,7 +340,14 @@ function functionContent(content: Content, signatures: readonly CallableModel[])
       address: definitionAddress(model.qualifiedName, position),
       label: signature.label,
       signature: signature.signature,
-      source: signatureSource(content, signature) ?? sourceReference(content.url, model.source, model.source.mapped || isRecognizedSource(model.source.file)),
+      source:
+        signatureSource(content, signature, true) ??
+        sourceReference(
+          content.url,
+          model.source,
+          model.source.mapped || isRecognizedSource(model.source.file),
+          view.githubSource?.(model.source.file, model.source.line),
+        ),
     })
   if (!documentedApart(signatures)) {
     const [signature] = signatures as [CallableModel]
@@ -414,16 +428,26 @@ function labelledParts(
 }
 
 /** Where a signature is written, as a link to its line, when it has an authored source. */
-function signatureSource({ url, view }: Content, callable: CallableModel): Markup | undefined {
-  return callable.source && sourceReference(url, callable.source, view.hasSourcePage(callable.source.file))
+function signatureSource({ url, view }: Content, callable: CallableModel, includeGithub = false): Markup | undefined {
+  return (
+    callable.source &&
+    sourceReference(
+      url,
+      callable.source,
+      view.hasSourcePage(callable.source.file),
+      includeGithub ? view.githubSource?.(callable.source.file, callable.source.line) : undefined,
+    )
+  )
 }
 
 /** Where something is written: a link to its line in Files, or its package path where Files has no page for it. */
-function sourceReference(url: string, source: { readonly file: string; readonly line: number }, published: boolean): Markup {
+function sourceReference(url: string, source: { readonly file: string; readonly line: number }, published: boolean, github?: string): Markup {
   const location = html`${raw(siteIcon(sectionIcons.source, 14))}<span><code>${sourceLabel(source.file)}</code>:${source.line}</span>`
-  return published
+  const primary = published
     ? html`<a href="${relativeUrl(url, `${pagePaths.sourceFile(source.file)}#L${source.line}`)}">${location}</a>`
     : html`<span class="installed-source">${location}</span>`
+  if (!github) return primary
+  return html`${primary}<a class="source-github" href="${github}">${raw(githubIcon)}<span>GitHub</span></a>`
 }
 
 function propertyRow(content: Content, member: PropertyModel): Markup {
@@ -689,7 +713,7 @@ export function renderModulePage(
 export interface FileDocument {
   readonly href: string
   readonly label: string
-  readonly section: 'getting-started' | 'api'
+  readonly section: Section
 }
 
 /** A view of one file among a source and its tests: Source, Tests. */

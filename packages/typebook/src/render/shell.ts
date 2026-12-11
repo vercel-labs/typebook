@@ -1,3 +1,5 @@
+import { defaultNavSections, matchSection, type NavSection } from '../configuration.ts'
+import type { PageLayout } from '../frontmatter.ts'
 import { html, raw, type Content, type Markup } from '../html.ts'
 import { actionIcon, sectionIcons, siteIcon, treeIcon } from '../icons.ts'
 import type { NavigationNode } from '../navigation.ts'
@@ -7,7 +9,7 @@ import { packageManagerControl } from '../package-manager.ts'
 import { pagePaths, relativeUrl } from '../urls.ts'
 import { navigationLabel } from './navigation-label.ts'
 
-export type Section = 'getting-started' | 'api' | 'files'
+export type Section = string
 
 export interface Branding {
   readonly name: string
@@ -26,6 +28,18 @@ export interface PageParts {
 export interface ShellInput {
   readonly url: string
   readonly section: Section
+  /** Configured top-level header sections; defaults to Getting started, API reference, and Files. */
+  readonly sections?: readonly NavSection[] | undefined
+  /** Page layout mode; defaults to `'reader'`. */
+  readonly layout?: PageLayout | undefined
+  /** Subpath-safe site routes (or external URLs) for page ES module scripts. */
+  readonly scripts?: readonly string[] | undefined
+  /** Subpath-safe site routes (or external URLs) for page stylesheets. */
+  readonly stylesheets?: readonly string[] | undefined
+  /** Optional site route (or external URL) for a lazy-loaded `#theme-menu` environment control module. */
+  readonly environmentControl?: string | undefined
+  /** Site-relative passthrough prefixes (ending in `/`) and chromeless page routes that do not opt into view transitions. */
+  readonly isolatedRoutes?: readonly string[] | undefined
   readonly branding: Branding
   readonly parts: PageParts
   /** Serialized reader context: which source state this page and its inspections belong to. */
@@ -36,40 +50,122 @@ export interface ShellInput {
 
 export function renderShell(input: ShellInput): string {
   const { url, branding, parts } = input
+  const layout: PageLayout = input.layout ?? 'reader'
   const link = (target: string) => relativeUrl(url, target)
   const asset = (name: string) => link(`_reader/${name}`)
-  const logo = branding.logo
-  const brand = logo
-    ? html`<span class="brand-logo" aria-hidden="true"><img class="brand-logo-light" src="${link(pagePaths.media(logo.light))}" style="width:${logo.width}px;height:${logo.height}px" alt=""><img class="brand-logo-dark" src="${link(pagePaths.media(logo.dark))}" style="width:${logo.width}px;height:${logo.height}px" alt=""></span>`
-    : html`<span>${branding.name}</span>`
-  const section = (name: Section, label: string, target: string, icon: keyof typeof sectionIcons) =>
-    html`<a class="section-link" data-doc-section="${name}" href="${link(target)}"${raw(input.section === name ? ' aria-current="page"' : '')}>${label}${raw(siteIcon(sectionIcons[icon], 14))}</a>`
-  const hasOutline = parts.outline.text.includes('<li')
-  const hasTree = parts.navigation.text.includes('class="documentation-tree"')
-  const collapseNavigation = html`<div class="site-menu-header"><span>Documentation</span><button type="button" id="collapse-navigation" aria-label="Collapse other navigation branches" title="Collapse other navigation branches" disabled${raw(hasTree ? '' : ' hidden')}>${raw(actionIcon('minimize-2'))}</button></div>`
-  return `<!doctype html>
-${html`<html lang="en" class="surface-page">
+  const extraStylesheets = [...new Set(input.stylesheets ?? [])]
+  const extraScripts = [...new Set(input.scripts ?? [])]
+  const declaredStylesheets = extraStylesheets.map((target) => html`\n<link rel="stylesheet" href="${link(target)}">`)
+  const declaredScripts = extraScripts.map((target) => html`\n<script type="module" src="${link(target)}"></script>`)
+  const favicon = branding.favicon ? html`<link rel="icon" href="${link(pagePaths.media(branding.favicon))}" type="image/svg+xml">` : ''
+
+  if (layout === 'chromeless') {
+    return `<!doctype html>
+${html`<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${parts.title} | ${branding.name}</title>
-${branding.favicon ? html`<link rel="icon" href="${link(pagePaths.media(branding.favicon))}" type="image/svg+xml">` : ''}
-<meta name="reader-context" content="${input.context}">${raw(input.fixedSources ? '\n<meta name="reader-sources" content="fixed">' : '')}
+${favicon}${declaredStylesheets}${declaredScripts}
+</head>
+<body>
+<main id="content" data-reader-part="main">${parts.main}</main>
+</body>
+</html>`}`
+  }
+
+  const navSections = input.sections ?? defaultNavSections
+  const activeSection = navSections.some((item) => item.id === input.section)
+    ? input.section
+    : (matchSection(navSections, url) ?? input.section)
+  const logo = branding.logo
+  const brand = logo
+    ? html`<span class="brand-logo" aria-hidden="true"><img class="brand-logo-light" src="${link(pagePaths.media(logo.light))}" style="width:${logo.width}px;height:${logo.height}px" alt=""><img class="brand-logo-dark" src="${link(pagePaths.media(logo.dark))}" style="width:${logo.width}px;height:${logo.height}px" alt=""></span>`
+    : html`<span>${branding.name}</span>`
+  const renderSectionLink = (item: NavSection) => {
+    const active = item.id === activeSection
+    const icon = item.icon ? raw(siteIcon(sectionIcons[item.icon], 14)) : ''
+    return html`<a class="section-link" data-doc-section="${item.id}" href="${link(item.href)}"${raw(active ? ' aria-current="page" data-current' : '')}>${item.label}${icon}</a>`
+  }
+  const hasOutline = parts.outline.text.includes('<li')
+  const hasTree = parts.navigation.text.includes('class="documentation-tree"')
+  const hasNavigation = parts.navigation.text.includes('<a ')
+  const collapseNavigation = html`<div class="site-menu-header"><span>Documentation</span><button type="button" id="collapse-navigation" aria-label="Collapse other navigation branches" title="Collapse other navigation branches" disabled${raw(hasTree ? '' : ' hidden')}>${raw(actionIcon('minimize-2'))}</button></div>`
+  const theme = themeControl(url, input.environmentControl)
+
+  const isolatedMeta =
+    input.isolatedRoutes && input.isolatedRoutes.length > 0
+      ? html`\n<meta name="reader-isolated" content="${JSON.stringify(input.isolatedRoutes)}">`
+      : ''
+  const head = html`<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${parts.title} | ${branding.name}</title>
+${favicon}
+<meta name="reader-context" content="${input.context}">${raw(input.fixedSources ? '\n<meta name="reader-sources" content="fixed">' : '')}${isolatedMeta}
 <script>${raw(themeBootstrap)}</script>
 <style>@view-transition{navigation:auto}</style>
 <link rel="preload" href="${asset('fonts/Geist-Variable.woff2')}" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="${asset('fonts/GeistMono-Variable.woff2')}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${asset('reader.css')}">
-<script type="module" src="${asset('reader.js')}"></script>
-</head>
+<link rel="stylesheet" href="${asset('reader.css')}">${declaredStylesheets}
+<script type="module" src="${asset('reader.js')}"></script>${declaredScripts}
+</head>`
+
+  if (layout === 'editorial') {
+    const navTrigger = hasNavigation
+      ? html`<button class="header-control navigation-trigger" type="button" popovertarget="site-menu" aria-label="Navigation" title="Navigation">${raw(siteIcon('panel-left', 18))}</button>`
+      : ''
+    const navPopover = hasNavigation
+      ? html`\n<div class="site-menu" id="site-menu" popover="auto"><div data-reader-part="navigation">${parts.navigation}</div></div>`
+      : ''
+    const footer = html`\n<footer class="site-footer"><div class="site-footer-inner"><a class="site-footer-brand" href="${link(pagePaths.home)}">${branding.name}</a><nav class="site-footer-links" aria-label="Site links">${navSections.map((item) => html`<a href="${link(item.href)}"${raw(item.id === activeSection ? ' aria-current="page" data-current' : '')}>${item.label}</a>`)}</nav></div></footer>`
+    return `<!doctype html>
+${html`<html lang="en" class="surface-page">
+${head}
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header">
+<div class="header-leading">${navTrigger}<a class="brand" href="${link(pagePaths.home)}" aria-label="${branding.name}">${brand}</a></div>
+<nav class="site-sections" aria-label="Documentation sections">${navSections.map(renderSectionLink)}</nav>
+<div class="header-actions"><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${theme}</div>
+</header>
+<div class="page-layout" data-layout="editorial" data-section="${activeSection}">${navPopover}
+<main class="content editorial-content" id="content" data-reader-part="main">${parts.main}</main>
+</div>${footer}
+<div class="reader-update" id="reader-update" role="status" aria-live="polite" hidden></div>
+</body>
+</html>`}`
+  }
+
+  if (layout === 'lab') {
+    return `<!doctype html>
+${html`<html lang="en" class="surface-page">
+${head}
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header lab-header">
+<div class="header-leading"><a class="brand lab-return" href="${link(pagePaths.home)}" aria-label="Return to ${branding.name}"><span class="lab-return-arrow" aria-hidden="true">←</span>${brand}</a><span class="lab-title">${parts.title}</span></div>
+<div class="header-actions"><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${theme}</div>
+</header>
+<div class="page-layout" data-layout="lab" data-section="${activeSection}">
+<main class="content lab-stage" id="content" data-reader-part="main">${parts.main}</main>
+</div>
+<div class="reader-update" id="reader-update" role="status" aria-live="polite" hidden></div>
+</body>
+</html>`}`
+  }
+
+  return `<!doctype html>
+${html`<html lang="en" class="surface-page">
+${head}
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="site-header">
 <div class="header-leading"><button class="header-control navigation-trigger" type="button" command="toggle-popover" commandfor="site-menu" popovertarget="site-menu" aria-label="Navigation" title="Navigation">${raw(siteIcon('panel-left', 18))}</button><a class="brand" href="${link(pagePaths.home)}" aria-label="${branding.name}">${brand}</a></div>
-<nav class="site-sections" aria-label="Documentation sections">${section('getting-started', 'Getting started', pagePaths.gettingStarted, 'guide')}${section('api', 'API reference', pagePaths.home, 'api')}${section('files', 'Files', pagePaths.files, 'source')}</nav>
-<div class="header-actions"><button class="header-control outline-trigger" type="button" command="toggle-popover" commandfor="page-menu" popovertarget="page-menu" aria-label="On this page" title="On this page"${raw(hasOutline ? '' : ' hidden')}>${raw(siteIcon('table-of-contents', 18))}</button><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${themeControl()}</div>
+<nav class="site-sections" aria-label="Documentation sections">${navSections.map(renderSectionLink)}</nav>
+<div class="header-actions"><button class="header-control outline-trigger" type="button" command="toggle-popover" commandfor="page-menu" popovertarget="page-menu" aria-label="On this page" title="On this page"${raw(hasOutline ? '' : ' hidden')}>${raw(siteIcon('table-of-contents', 18))}</button><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${theme}</div>
 </header>
-<div class="page-layout" data-section="${input.section}" data-axm="Shell">
+<div class="page-layout" data-layout="reader" data-section="${activeSection}" data-axm="Shell">
 <div class="site-menu" id="site-menu" popover="auto" data-axm-shell-region="primary">${collapseNavigation}<div data-reader-part="navigation">${parts.navigation}</div><script>${raw(scrollBootstrap)}</script></div>
 <main class="content" id="content" data-reader-part="main" data-axm-shell-region="main">${parts.main}</main>
 <div class="page-menu" id="page-menu" popover="auto" data-axm-shell-region="secondary"${raw(hasOutline ? '' : ' hidden')}><p class="outline-heading">On this page</p><div data-reader-part="outline">${parts.outline}</div></div>
@@ -79,10 +175,12 @@ ${branding.favicon ? html`<link rel="icon" href="${link(pagePaths.media(branding
 </html>`}`
 }
 
-function themeControl(): Markup {
+function themeControl(url: string, environmentControl?: string): Markup {
   const choice = (value: string, label: string, icon: 'sun' | 'moon' | 'monitor') =>
     html`<label class="theme-choice"><input type="radio" name="reader-theme" value="${value}"${raw(value === 'os' ? ' checked' : '')}>${raw(siteIcon(icon, 16))}<span>${label}</span></label>`
-  return html`<button class="header-control theme-trigger" type="button" popovertarget="theme-menu" aria-label="Theme: System" title="Theme: System">${raw(siteIcon('monitor', 18))}</button><div id="theme-menu" class="theme-menu" popover="auto"><fieldset class="theme-choices"><legend class="visually-hidden">Theme</legend>${choice('light', 'Light', 'sun')}${choice('dark', 'Dark', 'moon')}${choice('os', 'System', 'monitor')}</fieldset></div>`
+  const controlAttr = environmentControl !== undefined ? html` data-environment-control="${relativeUrl(url, environmentControl)}"` : ''
+  const slot = environmentControl !== undefined ? raw('<div class="environment-slot" data-environment-slot hidden></div>') : ''
+  return html`<button class="header-control theme-trigger" type="button" popovertarget="theme-menu" aria-label="Theme: System" title="Theme: System">${raw(siteIcon('monitor', 18))}</button><div id="theme-menu" class="theme-menu" popover="auto"${controlAttr}><fieldset class="theme-choices"><legend class="visually-hidden">Theme</legend>${choice('light', 'Light', 'sun')}${choice('dark', 'Dark', 'moon')}${choice('os', 'System', 'monitor')}</fieldset>${slot}</div>`
 }
 
 // Applied before first paint so the theme and the collapsed rail state never flash.
@@ -134,7 +232,7 @@ export interface FileRowPlace {
 /** The documentation a directory is the source of. */
 export interface RootDestination {
   readonly page: string
-  readonly section: 'getting-started' | 'api'
+  readonly section: Section
   readonly label: string
 }
 
