@@ -39,6 +39,7 @@ await build({
   entryPoints: [path.join(root, 'src/query-function.ts')],
   outfile: path.join(dist, 'query-function.mjs'),
   bundle: true,
+  minify: true,
   platform: 'node',
   format: 'esm',
   target: 'node24',

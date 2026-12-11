@@ -10,7 +10,12 @@ export function startJsonViews(): void {
   const connect = async () => {
     if (!document.querySelector('[data-json-view]')) return
     loaded ??= import(new URL('./json-view.js', import.meta.url).href)
-    await loaded
+    try {
+      await loaded
+    } catch {
+      loaded = undefined
+      return
+    }
     for (const container of document.querySelectorAll<HTMLElement>('[data-json-view]')) applyView(container)
   }
   void connect()

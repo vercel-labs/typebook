@@ -9,7 +9,12 @@ export function startProseDiffs(): void {
   const connect = async () => {
     if (!document.querySelector('[data-prose-diff]')) return
     loaded ??= import(new URL('./prose-diff.js', import.meta.url).href)
-    await loaded
+    try {
+      await loaded
+    } catch {
+      loaded = undefined
+      return
+    }
     for (const figure of document.querySelectorAll<HTMLElement>('[data-prose-diff]')) apply(figure)
   }
   void connect()

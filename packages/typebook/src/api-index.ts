@@ -3,6 +3,7 @@ import { NodeFlags, getLeadingCommentRanges, getNameOfDeclaration, type Declarat
 import * as is from 'typescript/ast/is'
 import { SymbolFlags, type Symbol } from 'typescript/async'
 import type { CompilerState } from './compiler.ts'
+import { resolveHandle, resolveHandles } from './resolve-handles.ts'
 import type { DocumentationConfiguration } from './configuration.ts'
 import { moduleBinding } from './module-bindings.ts'
 import { moduleComment } from './module-comment.ts'
@@ -238,7 +239,7 @@ async function moduleExport(state: CompilerState, tree: SourceTree, exported: Sy
   const identity = declarationIdentity(target)
   const handle = target.valueDeclaration ?? target.declarations[0]
   if (!identity || !handle) return undefined
-  const declaration = await handle.resolve(state.project)
+  const declaration = await resolveHandle(state.project, handle)
   if (!declaration) return undefined
   const kind = apiKind(target.flags, declaration, alias && target.flags & SymbolFlags.Class ? await typeOnly(state, exported) : false)
   if (!kind) return undefined
@@ -270,7 +271,7 @@ function apiKind(flags: SymbolFlags, declaration: Node, typeOnly: boolean): ApiK
 
 /** A class exported only as a type is documented as the interface its consumers see. */
 async function typeOnly(state: CompilerState, exported: Symbol): Promise<boolean> {
-  const specifiers = await Promise.all(exported.declarations.map((handle) => handle.resolve(state.project)))
+  const specifiers = await resolveHandles(state.project, exported.declarations)
   return specifiers.some(
     (node) =>
       node !== undefined &&

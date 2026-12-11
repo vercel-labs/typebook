@@ -12,6 +12,7 @@ import { SymbolFlags, type Signature, type Symbol, type Type } from 'typescript/
 import { authoredCommentText } from './jsdoc-links.ts'
 import { declarationIdentity } from './api-index.ts'
 import type { CompilerState } from './compiler.ts'
+import { resolveHandle } from './resolve-handles.ts'
 import { declaringType, hasHeritage, sideOf, type HeritageFacts, type MemberSide } from './heritage.ts'
 import { callableSite, type CallableSite, type SignatureNode, type SignatureSite } from './signatures.ts'
 
@@ -231,7 +232,7 @@ class Walk {
       for (const entry of await this.#heritage.of(holder, holderSide)) {
         const property = entry.properties.get(method.key)
         const handle = property && (property.valueDeclaration ?? property.declarations[0])
-        const declared = handle && (await handle.resolve(this.#state.project))
+        const declared = await resolveHandle(this.#state.project, handle)
         const member = declared && isSignatureNode(declared) ? declared : undefined
         if (!property || !member) continue
         // Reuse the presenting callable only for inheritance. An implements clause

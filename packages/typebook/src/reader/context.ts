@@ -18,8 +18,10 @@ export function adoptContext(context: ReaderContext): void {
   document.querySelector<HTMLMetaElement>('meta[name="reader-context"]')?.setAttribute('content', JSON.stringify(context))
 }
 
-// The reader's code is served at `<site>/_reader/reader.js`, beside its endpoints, wherever the site is.
-const readerBase = new URL('./', import.meta.url)
+// The reader's code is served under `<site>/_reader/` (either top-level entrypoints
+// or split chunks under `<site>/_reader/chunks/`), beside its endpoints, wherever the site is.
+const moduleDir = new URL('./', import.meta.url)
+const readerBase = moduleDir.pathname.endsWith('/chunks/') ? new URL('../', moduleDir) : moduleDir
 
 export function endpoint(name: string): URL {
   return new URL(name, readerBase)

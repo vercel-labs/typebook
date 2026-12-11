@@ -393,3 +393,385 @@ test('a link is named in an inventory as its files are: below project/, with no 
   ] as const)
     assert.equal(leadsWithinProject(link, target), false, `${link} -> ${target}`)
 })
+
+test('queryCacheHeaders separates fingerprinted immutable answers from deployment-scoped initial inspections and keeps errors/private uncached', async () => {
+  const { queryCacheControl, queryCacheHeaders } = await import('../src/query-function.ts')
+  const immutable = 'public, max-age=3600, s-maxage=31536000, immutable'
+  const revalidate = 'public, max-age=0, must-revalidate'
+  const vercelCdn = 'public, s-maxage=31536000'
+  const noStore = 'private, no-store'
+
+  for (const method of ['GET', 'HEAD']) {
+    // Expansions carry the build inspection fingerprint and are immutable everywhere.
+    assert.deepEqual(queryCacheHeaders('expansion', method, 200), { 'cache-control': immutable }, `${method} expansion 200`)
+    assert.equal(queryCacheControl('expansion', method, 200), immutable)
+    // Fingerprinted inspections (with `identity`) are immutable everywhere.
+    assert.deepEqual(queryCacheHeaders('inspection', method, 200, { fingerprinted: true }), { 'cache-control': immutable }, `${method} inspection fingerprinted 200`)
+    // Initial inspections without `identity` revalidate in browsers and cache only at Vercel's deployment-isolated edge.
+    assert.deepEqual(
+      queryCacheHeaders('inspection', method, 200),
+      { 'cache-control': revalidate, 'vercel-cdn-cache-control': vercelCdn },
+      `${method} inspection initial 200`,
+    )
+    for (const route of ['inspection', 'expansion'] as const) {
+      assert.deepEqual(queryCacheHeaders(route, method, 200, { private: true, fingerprinted: true }), { 'cache-control': noStore }, `${method} ${route} private`)
+      for (const status of [400, 404, 405, 409, 500, 503])
+        assert.deepEqual(queryCacheHeaders(route, method, status, { fingerprinted: true }), { 'cache-control': noStore }, `${method} ${route} ${status}`)
+    }
+  }
+  assert.deepEqual(queryCacheHeaders('update', 'POST', 200), { 'cache-control': noStore })
+  assert.deepEqual(queryCacheHeaders('update', 'GET', 200), { 'cache-control': noStore })
+  assert.deepEqual(queryCacheHeaders('inspection', 'POST', 200, { fingerprinted: true }), { 'cache-control': noStore })
+  assert.deepEqual(queryCacheHeaders(undefined, 'GET', 404), { 'cache-control': noStore })
+})
+
+test('functionSettings omits memory by default for Fluid Compute Standard and honors explicit overrides', async () => {
+  const { functionSettings } = await import('../src/vercel-output.ts')
+  const standard = functionSettings('arm64')
+  assert.equal('memory' in standard, false, 'Fluid Compute Standard omits memory')
+  assert.equal(standard.maxDuration, 30)
+  assert.equal(standard.architecture, 'arm64')
+  assert.equal(standard.handler, 'handler.mjs')
+
+  const custom = functionSettings('x86_64', { memory: 4096, maxDuration: 60 })
+  assert.equal(custom.memory, 4096)
+  assert.equal(custom.maxDuration, 60)
+  assert.equal(custom.architecture, 'x86_64')
+})
+
+test('inspection manifest validates offered positions in O(1) without calling publishedPage', async () => {
+  const { createInspectionLookup, extractPageInspection } = await import('../src/inspection-manifest.ts')
+  const { answerQuery } = await import('../src/reader-answers.ts')
+  const context = JSON.stringify({ page: 'files/src/a.ts.html', visible: 'fp-current', inspection: 'fp-current' }).replaceAll('"', '&quot;')
+  const html = [
+    '<!doctype html><html><head>',
+    `<meta name="reader-context" content="${context}">`,
+    '</head><body><main data-reader-part="main">',
+    '<div class="source-listing" data-inspection-file="src/a.ts"><span data-at="10">a</span><span data-at="12">b</span><span data-at="25">c</span></div>',
+    '<figure class="checked-example" data-inspection-file="docs/g.md#example-0"><span data-at="3">x</span><span data-at="19">y</span></figure>',
+    '</main></body></html>',
+  ].join('')
+  const extracted = extractPageInspection(html)
+  assert.ok(extracted, 'extracts reader-context and offered offsets')
+  assert.equal(extracted.page, 'files/src/a.ts.html')
+  assert.equal(extracted.entry.visible, 'fp-current')
+  assert.equal(extracted.entry.inspection, 'fp-current')
+  assert.deepEqual(extracted.entry.offers, { 'docs/g.md#example-0': [3, 16], 'src/a.ts': [10, 2, 13] })
+
+  const lookup = createInspectionLookup({
+    format: 1,
+    pages: { [extracted.page]: extracted.entry },
+  })
+  assert.equal(lookup.offers('files/src/a.ts.html', 'src/a.ts', 12), true)
+  assert.equal(lookup.offers('files/src/a.ts.html', 'src/a.ts', 25), true)
+  assert.equal(lookup.offers('files/src/a.ts.html', 'src/a.ts', 13), false)
+  assert.equal(lookup.offers('files/src/a.ts.html', 'docs/g.md#example-0', 19), true)
+  assert.equal(lookup.offers('files/src/a.ts.html', 'docs/g.md#example-0', 12), false)
+
+  const stubTree = { revision: 1 } as unknown as Parameters<typeof answerQuery>[1]
+  const stubSite = {
+    publishedPage() {
+      assert.fail('inspection manifest path must not call site.publishedPage()')
+    },
+    async isInspectable(file: string) {
+      return file === 'src/a.ts' || file === 'docs/g.md#example-0'
+    },
+    async sourceFreshness() {
+      return 'fp-current'
+    },
+    async inspectName() {
+      return { name: 'b', views: ['<p>ok</p>'], next: false, limit: undefined, multiple: false, documentation: undefined, definition: undefined }
+    },
+  } as unknown as Parameters<typeof answerQuery>[0]
+  const ask = (params: Record<string, string>) => {
+    const url = new URL('http://local/_reader/inspection')
+    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value)
+    return answerQuery(stubSite, stubTree, 'inspection', url, 'GET', async () => '', { inspectionManifest: lookup })
+  }
+
+  const ok = await ask({ page: 'files/src/a.ts.html', visible: 'fp-current', file: 'src/a.ts', at: '12' })
+  assert.equal(ok.status, 200)
+
+  const stale = await ask({ page: 'files/src/a.ts.html', visible: 'fp-old', file: 'src/a.ts', at: '12' })
+  assert.equal(stale.status, 409)
+
+  const unoffered = await ask({ page: 'files/src/a.ts.html', visible: 'fp-current', file: 'src/a.ts', at: '999' })
+  assert.equal(unoffered.status, 404)
+
+  const missingPage = await ask({ page: 'files/missing.html', visible: 'fp-current', file: 'src/a.ts', at: '12' })
+  assert.equal(missingPage.status, 409)
+})
+
+test('createQueryHighlighter produces identical TypeScript, TSX, and JavaScript tokens as CodeHighlighter', async () => {
+  const { CodeHighlighter } = await import('../src/highlight.ts')
+  const { createQueryHighlighter } = await import('../src/highlight-query.ts')
+  const [full, query] = await Promise.all([CodeHighlighter.create(), createQueryHighlighter()])
+  const samples: readonly (readonly [string, string])[] = [
+    ['ts', 'export interface Entry<T extends string = "a"> { readonly value: T; run(count?: number): Promise<void> }'],
+    ['tsx', 'export const Badge = ({ label }: { label: string }) => <span className="pill">{label}</span>'],
+    ['js', 'const total = items.reduce((sum, item) => sum + item.count, 0) // sum'],
+  ]
+  for (const [language, code] of samples) {
+    assert.deepEqual(query.lines(code, language), full.lines(code, language), `token parity for ${language}`)
+  }
+})
+
+test('NativeCompiler readOnlySources matches default mode fingerprints, hovers, and checked guide examples without didOpen storm', async () => {
+  const { NativeCompiler } = await import('../src/compiler.ts')
+  const { SourceTree } = await import('../src/sources.ts')
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'typebook-readonly-compiler-')))
+  const write = (file: string, text: string) => {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+    writeFileSync(path.join(dir, file), text)
+  }
+  write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', types: [], noEmit: true }, include: ['src'] }))
+  write('documentation/typebook.json', JSON.stringify({ name: 'ReadOnly Fixture' }))
+  write('documentation/typedoc.json', JSON.stringify({ tsconfig: '../tsconfig.json', entryPoints: ['../src/index.ts'], readme: '../README.md' }))
+  write('README.md', '# Fixture\n')
+  write('src/a.ts', 'export interface Alpha { readonly id: number }\n')
+  write('src/b.ts', 'export interface Beta { readonly label: string }\n')
+  write('src/c.ts', 'export interface Gamma { readonly active: boolean }\n')
+  write('src/d.ts', 'export interface Delta { readonly score: number }\n')
+  write(
+    'src/index.ts',
+    [
+      "export type { Alpha } from './a.ts'",
+      "export type { Beta } from './b.ts'",
+      "export type { Gamma } from './c.ts'",
+      "export type { Delta } from './d.ts'",
+      'export function greet(alpha: Alpha): string { return String(alpha.id) }',
+      '',
+    ].join('\n'),
+  )
+  write('docs/guide.md', ['---', 'title: Guide', '---', '', '```ts check', "import { greet } from '../src/index.ts'", 'const message = greet({ id: 42 })', '```', ''].join('\n'))
+
+  const full = await NativeCompiler.start(new SourceTree(dir), 'tsconfig.json', ['src/index.ts'])
+  const readonly = await NativeCompiler.start(new SourceTree(dir), 'tsconfig.json', ['src/index.ts'], undefined, {}, '.', {
+    readOnlySources: true,
+    knownIdentity: full.identity,
+  })
+  try {
+    const indexText =
+      "export type { Alpha } from './a.ts'\nexport type { Beta } from './b.ts'\nexport type { Gamma } from './c.ts'\nexport type { Delta } from './d.ts'\nexport function greet(alpha: Alpha): string { return String(alpha.id) }\n"
+    const hoverAt = indexText.indexOf('greet') + 2
+
+    const queryHover = (compiler: typeof full) =>
+      compiler.use(async (state) => ({
+        fingerprint: state.fingerprint,
+        hover: await compiler.hover(state, 'src/index.ts', hoverAt, 0),
+      }))
+    const [fullHover, readonlyHover] = await Promise.all([queryHover(full), queryHover(readonly)])
+    assert.equal(readonlyHover.fingerprint, fullHover.fingerprint, 'readOnlySources preserves canonical fingerprint')
+    assert.deepEqual(readonlyHover.hover, fullHover.hover, 'readOnlySources preserves hover text')
+
+    // Check that virtual checked-example overlays still open and type-check identically in readOnlySources mode.
+    const exampleCode = "import { greet } from '../src/index.ts'\nconst message = greet({ id: 42 })\n"
+    const checked = {
+      source: 'docs/guide.md',
+      index: 0,
+      text: () => exampleCode,
+    }
+    const exampleFile = 'docs/guide.md#example-0'
+    const exampleAt = exampleCode.indexOf('message') + 2
+    const queryExample = (compiler: typeof full) => {
+      compiler.projectOf(exampleFile, checked)
+      return compiler.use(async (state) => ({
+        fingerprint: state.fingerprint,
+        hover: await compiler.hover(state, exampleFile, exampleAt, 0),
+      }))
+    }
+    const [fullExampleHover, readonlyExampleHover] = await Promise.all([queryExample(full), queryExample(readonly)])
+    assert.equal(readonlyExampleHover.fingerprint, fullExampleHover.fingerprint, 'checked example fingerprint matches')
+    assert.deepEqual(readonlyExampleHover.hover, fullExampleHover.hover, 'checked example hover matches')
+
+    assert.equal(readonly.work.installStats, 0, 'skips installation stat sweeps')
+    assert.equal(readonly.work.linkResolutions, 0, 'skips symlink admission sweeps')
+    assert.ok(readonly.work.documentsOpened < full.work.documentsOpened, `opens fewer documents (${readonly.work.documentsOpened} < ${full.work.documentsOpened})`)
+  } finally {
+    await Promise.all([full.close(), readonly.close()])
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('bundleAssets minifies and code-splits reader.js without top-level static imports', async () => {
+  const { bundleAssets } = await import('../src/development-reader.ts')
+  const assets = await bundleAssets({ sourcemap: false })
+  const reader = assets.get('reader.js')
+  const worker = assets.get('search-worker.js')
+  assert.ok(reader, 'emits reader.js')
+  assert.ok(worker, 'emits search-worker.js')
+  const readerSource = typeof reader.body === 'string' ? reader.body : reader.body.toString('utf8')
+  const workerBytes = Buffer.byteLength(worker.body)
+  assert.ok(Buffer.byteLength(reader.body) < 15_000, `reader.js stays compact (${Buffer.byteLength(reader.body)} bytes)`)
+  assert.ok(workerBytes < 70_000, `search-worker.js stays minified (${workerBytes} bytes)`)
+  assert.equal(/^\s*import(?:\s|["'])/m.test(readerSource), false, 'reader.js has zero top-level static imports')
+  for (const feature of ['shell.js', 'declaration.js', 'inspection.js', 'search.js', 'live-update.js', 'prose-diff.js', 'json-view.js'])
+    assert.ok(assets.has(feature), `emits lazy feature bundle ${feature}`)
+  const chunks = [...assets.keys()].filter((name) => name.startsWith('chunks/'))
+  assert.ok(chunks.length > 0, 'emits shared code-split chunks')
+})
+
+test('createQueryHandler answers inspection, expansion, and update with scoped caching and default input verification', async () => {
+  const { Readable } = await import('node:stream')
+  const { cpSync, readFileSync } = await import('node:fs')
+  const { buildSite, manifestFile } = await import('../src/build.ts')
+  const { extractPageInspection, inspectionManifestFile } = await import('../src/inspection-manifest.ts')
+  const { createQueryHandler } = await import('../src/query-function.ts')
+  const { heldFunction, inventoryFile } = await import('../src/vercel-output.ts')
+
+  const work = realpathSync(mkdtempSync(path.join(tmpdir(), 'typebook-query-handler-')))
+  const root = path.join(work, 'repo')
+  const siteDir = path.join(work, 'site')
+  const funcDir = path.join(work, 'query.func')
+  const write = (file: string, text: string) => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    writeFileSync(path.join(root, file), text)
+  }
+  const files = ['tsconfig.json', 'documentation/typebook.json', 'documentation/typedoc.json', 'README.md', 'src/index.ts']
+  write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', types: [], noEmit: true }, include: ['src'] }))
+  write('documentation/typebook.json', JSON.stringify({ name: 'Handler Fixture' }))
+  write('documentation/typedoc.json', JSON.stringify({ tsconfig: '../tsconfig.json', entryPoints: ['../src/index.ts'], readme: '../README.md' }))
+  write('README.md', '# Handler Fixture\n')
+  write(
+    'src/index.ts',
+    '/** A named widget. */\nexport interface Widget { readonly id: string; readonly count: number }\nexport type WidgetBundle = { readonly widget: Widget; readonly tags: readonly string[] }\nexport function makeWidget(id: string): WidgetBundle { return { widget: { id, count: 1 }, tags: [] } }\n',
+  )
+
+  try {
+    const report = await buildSite({ root, out: siteDir, fixedSources: true, published: files })
+    mkdirSync(funcDir, { recursive: true })
+    writeFileSync(path.join(funcDir, 'handler.mjs'), 'export default () => {}\n')
+    cpSync(path.join(siteDir, manifestFile), path.join(funcDir, manifestFile))
+    cpSync(root, path.join(funcDir, 'project'), { recursive: true })
+
+    // Build inspection-manifest.json from the built fixed-source HTML pages, as vercel-output does.
+    const pages: Record<string, NonNullable<ReturnType<typeof extractPageInspection>>['entry']> = {}
+    let sampleInspection: { page: string; visible: string; inspection: string; file: string; at: number } | undefined
+    let sampleExpansion: { declaration: string; inspection: string } | undefined
+    for (const route of Object.keys(report.manifest.files)) {
+      if (!route.endsWith('.html')) continue
+      const html = readFileSync(path.join(siteDir, route), 'utf8')
+      const extracted = extractPageInspection(html)
+      if (!extracted) continue
+      pages[extracted.page] = extracted.entry
+      if (!sampleInspection && extracted.entry.offers) {
+        const firstFile = Object.keys(extracted.entry.offers)[0]
+        const firstAt = firstFile ? extracted.entry.offers[firstFile]?.[0] : undefined
+        if (firstFile && firstAt !== undefined)
+          sampleInspection = { page: extracted.page, visible: extracted.entry.visible, inspection: extracted.entry.inspection, file: firstFile, at: firstAt }
+      }
+      if (!sampleExpansion) {
+        const decl = /data-declaration="([^"]+)"/.exec(html)?.[1]
+        if (decl) sampleExpansion = { declaration: decl, inspection: extracted.entry.inspection }
+      }
+    }
+    assert.ok(sampleInspection, 'built site has an inspectable source position')
+    writeFileSync(path.join(funcDir, inspectionManifestFile), JSON.stringify({ format: 1, pages }))
+
+    const packaged = await heldFunction(funcDir, { format: 2, files: { 'handler.mjs': '', [manifestFile]: '', [inspectionManifestFile]: '' }, links: {} })
+    const inventory = { format: 2 as const, files: Object.fromEntries(packaged.files), links: Object.fromEntries(packaged.links) }
+    writeFileSync(path.join(funcDir, inventoryFile), JSON.stringify(inventory, null, 2))
+
+    const invoke = async (
+      fn: ReturnType<typeof createQueryHandler>,
+      method: string,
+      url: string,
+      body?: string,
+    ): Promise<{ status: number; headers: Record<string, string>; body: string }> => {
+      const request = Object.assign(Readable.from(body !== undefined ? [Buffer.from(body)] : []), { method, url, headers: {} })
+      let status = 0
+      const headers: Record<string, string> = {}
+      let responseBody = ''
+      const response = {
+        writeHead(code: number, incoming: Record<string, string | number>) {
+          status = code
+          for (const [k, v] of Object.entries(incoming)) headers[k.toLowerCase()] = String(v)
+          return response
+        },
+        end(chunk?: string | Buffer) {
+          if (chunk) responseBody += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+        },
+      }
+      await fn(request as never, response as never)
+      return { status, headers, body: responseBody }
+    }
+
+    const inspectionUrl =
+      `/_reader/query?route=inspection&page=${encodeURIComponent(sampleInspection.page)}` +
+      `&visible=${encodeURIComponent(sampleInspection.visible)}` +
+      `&file=${encodeURIComponent(sampleInspection.file)}&at=${sampleInspection.at}`
+
+    // Default hosted mode verifies packaged inputs on startup, scopes initial inspections to the deployment edge,
+    // and marks fingerprinted follow-ups & expansions immutable.
+    const hosted = createQueryHandler(funcDir, { env: {} })
+    try {
+      const hit = await invoke(hosted, 'GET', inspectionUrl)
+      assert.equal(hit.status, 200)
+      assert.equal(hit.headers['cache-control'], 'public, max-age=0, must-revalidate')
+      assert.equal(hit.headers['vercel-cdn-cache-control'], 'public, s-maxage=31536000')
+
+      const parsedHit = JSON.parse(hit.body) as { readonly identity: string }
+      const fingerprintedHit = await invoke(hosted, 'GET', `${inspectionUrl}&identity=${encodeURIComponent(parsedHit.identity)}`)
+      assert.equal(fingerprintedHit.status, 200)
+      assert.equal(fingerprintedHit.headers['cache-control'], 'public, max-age=3600, s-maxage=31536000, immutable')
+      assert.equal(fingerprintedHit.headers['vercel-cdn-cache-control'], undefined)
+
+      const stale = await invoke(hosted, 'GET', inspectionUrl.replace(sampleInspection.visible, 'stale-fp'))
+      assert.equal(stale.status, 409)
+      assert.equal(stale.headers['cache-control'], 'private, no-store')
+      assert.equal(stale.headers['vercel-cdn-cache-control'], undefined)
+
+      const currentUpdate = await invoke(
+        hosted,
+        'POST',
+        '/_reader/query?route=update',
+        JSON.stringify({ page: sampleInspection.page, visible: sampleInspection.visible, inspection: sampleInspection.inspection, declarations: [] }),
+      )
+      assert.equal(currentUpdate.status, 200)
+      assert.equal(currentUpdate.headers['cache-control'], 'private, no-store')
+      assert.deepEqual(JSON.parse(currentUpdate.body), { status: 'current' })
+
+      const staleUpdate = await invoke(
+        hosted,
+        'POST',
+        '/_reader/query?route=update',
+        JSON.stringify({ page: sampleInspection.page, visible: 'stale-fp', inspection: sampleInspection.inspection, declarations: [] }),
+      )
+      assert.equal(staleUpdate.status, 409)
+      assert.equal(staleUpdate.headers['cache-control'], 'private, no-store')
+
+      if (sampleExpansion) {
+        const expUrl = `/_reader/query?route=expansion&declaration=${encodeURIComponent(sampleExpansion.declaration)}&level=1&inspection=${encodeURIComponent(sampleExpansion.inspection)}`
+        const exp = await invoke(hosted, 'GET', expUrl)
+        assert.equal(exp.status, 200)
+        assert.equal(exp.headers['cache-control'], 'public, max-age=3600, s-maxage=31536000, immutable')
+      }
+    } finally {
+      await hosted.close()
+    }
+
+    // Private deployment disables shared CDN caching.
+    const privateHandler = createQueryHandler(funcDir, { env: { TYPEBOOK_PRIVATE: '1' } })
+    try {
+      const hit = await invoke(privateHandler, 'GET', inspectionUrl)
+      assert.equal(hit.status, 200)
+      assert.equal(hit.headers['cache-control'], 'private, no-store')
+      assert.equal(hit.headers['vercel-cdn-cache-control'], undefined)
+    } finally {
+      await privateHandler.close()
+    }
+
+    // Startup verification is enabled by default and rejects (503) if packaged inputs are modified.
+    writeFileSync(path.join(funcDir, 'project/src/index.ts'), '// tampered\n')
+    const tampered = createQueryHandler(funcDir, { env: {} })
+    try {
+      const denied = await invoke(tampered, 'GET', inspectionUrl)
+      assert.equal(denied.status, 503)
+      assert.equal(denied.headers['cache-control'], 'private, no-store')
+    } finally {
+      await tampered.close()
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+})

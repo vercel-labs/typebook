@@ -161,6 +161,8 @@ export class HarnessDeclaration extends HTMLElement {
   async #load(level: number): Promise<void> {
     const context = readerContext()
     if (!context) return
+    if (document.querySelector('meta[name="reader-sources"]')?.getAttribute('content') === 'fixed')
+      void import('./entry-restoration.ts').then((mod) => mod.ensureFixedEntryRecorder())
     const controller = new AbortController()
     this.#loading = controller
     this.#request = 'pending'
@@ -277,4 +279,5 @@ export class HarnessDeclaration extends HTMLElement {
   }
 }
 
-customElements.define('harness-declaration', HarnessDeclaration)
+if (!customElements.get('harness-declaration'))
+  customElements.define('harness-declaration', HarnessDeclaration)

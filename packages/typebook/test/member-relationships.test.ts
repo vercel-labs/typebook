@@ -642,3 +642,108 @@ test("a parameter property's row says what its constructor's @param says about i
   // With the hyphen, Markdown reads the description as a one-item list.
   assert.match(item ?? '', /<div class="prose"><p>What is held\.<\/p>\s*<\/div>/)
 })
+
+test('resolveHandles and resolveHandle coalesce concurrent getSourceFileByPath fetches per project snapshot', async () => {
+  const { isDefaultLibraryPath, resolveHandle, resolveHandles } = await import('../src/resolve-handles.ts')
+  const fetched = new Map<string, number>()
+  const metadataLookups = new Map<string, number>()
+  const project = {
+    program: {
+      async getSourceFileByPath(filePath: string) {
+        fetched.set(filePath, (fetched.get(filePath) ?? 0) + 1)
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return { fileName: filePath }
+      },
+      async getSourceFileMetadataByPath(filePath: string) {
+        metadataLookups.set(filePath, (metadataLookups.get(filePath) ?? 0) + 1)
+        return { isDefaultLibrary: filePath.includes('lib.dom.d.ts') }
+      },
+    },
+  } as unknown as Parameters<typeof resolveHandles>[0]
+  const handle = (filePath: string, index: number) =>
+    ({
+      path: filePath,
+      async resolve() {
+        return { filePath, index }
+      },
+    }) as unknown as NonNullable<Parameters<typeof resolveHandle>[1]>
+
+  // 50 concurrent handles sharing lib.dom.d.ts + 10 sharing app.ts must trigger at most 1 IPC fetch per unique path.
+  const handles = [
+    ...Array.from({ length: 50 }, (_, index) => handle('/lib/lib.dom.d.ts', index)),
+    ...Array.from({ length: 10 }, (_, index) => handle('/src/app.ts', index)),
+  ]
+  const resolved = await resolveHandles(project, handles)
+  assert.equal(resolved.length, 60)
+  assert.equal(fetched.get('/lib/lib.dom.d.ts'), 1)
+  assert.equal(fetched.get('/src/app.ts'), 1)
+
+  // Independent concurrent resolveHandle calls against the same project snapshot also coalesce.
+  fetched.clear()
+  await Promise.all(handles.map((entry) => resolveHandle(project, entry)))
+  assert.equal(fetched.get('/lib/lib.dom.d.ts'), 1)
+  assert.equal(fetched.get('/src/app.ts'), 1)
+
+  // Default-library checks read program metadata without fetching source ASTs.
+  fetched.clear()
+  assert.equal(await isDefaultLibraryPath(project, '/lib/lib.dom.d.ts' as never), true)
+  assert.equal(await isDefaultLibraryPath(project, '/src/app.ts' as never), false)
+  assert.equal(fetched.size, 0)
+  assert.equal(metadataLookups.get('/lib/lib.dom.d.ts'), 1)
+})
+
+test('classes extending DOM built-ins omit lib.dom.d.ts members while keeping own members and override relationships', async () => {
+  const root = path.join(base, 'dom-elements')
+  const write = (file: string, text: string) => {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    writeFileSync(path.join(root, file), text)
+  }
+  write(
+    'tsconfig.json',
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        target: 'ES2022',
+        lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+        module: 'ESNext',
+        moduleResolution: 'Bundler',
+        types: [],
+        noEmit: true,
+      },
+      include: ['src'],
+    }),
+  )
+  write('documentation/typebook.json', JSON.stringify({ name: 'DOM Fixture' }))
+  write('documentation/typedoc.json', JSON.stringify({ tsconfig: '../tsconfig.json', entryPoints: ['../src/index.ts'], readme: '../README.md' }))
+  write('README.md', '# DOM Fixture\n')
+  write(
+    'src/index.ts',
+    [
+      'export class CustomSurface extends HTMLElement {',
+      "  static observedAttributes = ['mode']",
+      "  mode: 'compact' | 'expanded' = 'compact'",
+      '  connectedCallback(): void {}',
+      '  override focus(options?: FocusOptions): void { super.focus(options) }',
+      '}',
+      'export class DrawerSurface extends CustomSurface {',
+      '  open = false',
+      '}',
+      'export class IconGlyph extends SVGElement {',
+      "  iconName = ''",
+      '}',
+    ].join('\n'),
+  )
+  const domSite = new DocumentationSite(new SourceTree(root), highlighter)
+  sites.push(domSite)
+
+  const homes = (await domSite.caches.homes.get('')).value.homes
+  const listed = async (declaration: string) => {
+    const home = homes[`index.${declaration}`]!
+    return [...(await main(domSite, home.page)).matchAll(/<li id="([^"]+)" class="member"/g)].map((match) => match[1])
+  }
+  assert.deepEqual(await listed('CustomSurface'), ['mode', 'connectedCallback', 'focus', 'static-observedAttributes'])
+  assert.deepEqual(await listed('DrawerSurface'), ['open', 'mode', 'connectedCallback', 'focus', 'static-observedAttributes'])
+  assert.deepEqual(await listed('IconGlyph'), ['iconName'])
+  assert.deepEqual(await row(domSite, 'CustomSurface', 'focus'), { text: 'overrides HTMLOrSVGOrMathMLElement', links: [] })
+  assert.equal(await row(domSite, 'CustomSurface', 'innerHTML'), undefined)
+})

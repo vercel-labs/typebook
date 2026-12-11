@@ -39,16 +39,30 @@ export function revealImportTarget(target: Element | null): boolean {
   return true
 }
 
-export function revealImportHash(scroll = false): void {
+function hashTarget(): HTMLElement | null {
   let id: string
-  try { id = decodeURIComponent(location.hash.slice(1)) } catch { return }
-  const target = document.getElementById(id)
-  if (revealImportTarget(target) && scroll) target!.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  try { id = decodeURIComponent(location.hash.slice(1)) } catch { return null }
+  return id ? document.getElementById(id) : null
+}
+
+export function revealImportHash(scroll = false): boolean {
+  const target = hashTarget()
+  if (!revealImportTarget(target)) return false
+  if (scroll) target!.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  return true
 }
 
 export function startImportFolds(): void {
+  const target = hashTarget()
+  const beforeTop = target?.getBoundingClientRect().top
   initializeImportFolds()
-  revealImportHash(true)
+  if (!revealImportHash(true) && target && beforeTop !== undefined) {
+    // Collapsing imports above a cold fragment target after the browser already
+    // scrolled to it shifts the target upward; restore its viewport offset.
+    const afterTop = target.getBoundingClientRect().top
+    if (Math.abs(afterTop - beforeTop) > 1 && (scrollY > 0 || afterTop < 0))
+      scrollBy(0, afterTop - beforeTop)
+  }
   // A live edit keeps an explicit collapse, even if an earlier navigation left
   // the address pointing inside it. Only navigating there again reveals it.
   document.addEventListener('reader-updated', () => initializeImportFolds())

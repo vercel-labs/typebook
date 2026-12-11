@@ -28,6 +28,7 @@ import { linkInput, type SourceTree } from './sources.ts'
 import { lspOffset, sourceLineAt } from './source-lines.ts'
 import { Reads, type Dependency, type DependencyState } from './answers.ts'
 import { compilerReadFiles } from './compiler-read-files.ts'
+import { resolveHandle } from './resolve-handles.ts'
 
 export interface Hover {
   /** The display, without documentation. */
@@ -235,6 +236,8 @@ export class NativeCompiler {
   #configuration = new Set<string>()
   /** The compiler's own libraries, which its identity names; the installation they are in is not one a project consumes. */
   readonly #libraries: string
+  /** Read-only immutable hosted sources: read disk files directly without 320-file `didOpen` copies or live re-resolution passes. */
+  readonly #readOnlySources: boolean
   /** The installations a project's program has held a file from, by their directory in the sources (`#installationOf`). */
   readonly #installations = new Map<string, Installation>()
   /** How many times an installation each project consumed has been read again since the project first had a state; its freshness counts them. */
@@ -286,8 +289,10 @@ export class NativeCompiler {
     packageSources: PackageSources,
     packageRoot: string,
     libraries: string,
+    readOnlySources: boolean,
   ) {
     this.#libraries = libraries
+    this.#readOnlySources = readOnlySources
     this.#budgets = budgets
     this.#packageSources = packageSources
     this.#packageRoot = packageRoot
@@ -313,10 +318,11 @@ export class NativeCompiler {
     signal?: AbortSignal,
     packageSources: PackageSources = {},
     packageRoot = '.',
+    options: { readonly readOnlySources?: boolean | undefined; readonly knownIdentity?: Fingerprint | undefined } = {},
   ): Promise<NativeCompiler> {
     signal?.throwIfAborted()
     const { executable, version } = compilerExecutable()
-    const identity = compilerIdentity(executable, version)
+    const identity = options.knownIdentity ?? compilerIdentity(executable, version)
     // The reader owns the protocol shutdown. A terminal or service manager may
     // signal the reader's whole group; the compiler must stay alive to answer
     // that shutdown. Its stdio remains owned here (never unref'ed), and losing
@@ -344,6 +350,7 @@ export class NativeCompiler {
       packageSources,
       path.resolve(tree.root, packageRoot),
       path.dirname(executable),
+      options.readOnlySources ?? false,
     )
   }
 
@@ -778,7 +785,7 @@ export class NativeCompiler {
   }
 
   async #declaration<T>(project: Project, symbol: Symbol, read: (declaration: Node, file: string | undefined) => T): Promise<T | undefined> {
-    const declaration = await (symbol.valueDeclaration ?? symbol.declarations[0])?.resolve(project)
+    const declaration = await resolveHandle(project, symbol.valueDeclaration ?? symbol.declarations[0])
     // An example's copy is named as the file its author wrote.
     return declaration && read(declaration, this.authoredFile(new URL(fileNameToDocumentURI(declaration.getSourceFile().fileName))))
   }
@@ -898,8 +905,8 @@ export class NativeCompiler {
   }
 
   #lease(): Promise<Lease> {
-    // A sync under way ends by checking the installations itself.
-    const reinstalled = !this.#syncing && this.#checkInstallations()
+    // A sync under way ends by checking the installations itself. Read-only hosted bundles never reinstall.
+    const reinstalled = !this.#readOnlySources && !this.#syncing && this.#checkInstallations()
     const current = this.#current
     // A sync that learned of changes and then failed made no state of them, and has taken the inputs that led
     // to it: the state held is of the server as it was before, and is not one to answer from.
@@ -928,14 +935,18 @@ export class NativeCompiler {
       this.work.syncs++
       this.#deliver(this.#pending.splice(0))
       if (!this.#open.size) {
-        this.#lookBeforeOpening(this.configPath)
+        if (!this.#readOnlySources) this.#lookBeforeOpening(this.configPath)
         for (const entry of this.#entries) this.#openDocument(entry)
+      }
+      if (this.#readOnlySources) {
+        for (const { opener } of this.#demanded.values())
+          if (!this.#open.has(opener)) this.#openDocument(opener)
       }
       let discoveries = 0
       for (;;) {
         // Links that differ between two readings of one sync were replaced while it read. The server has been
         // asked to resolve again either way; a sync that keeps finding them replaced gives up, as it does below.
-        const between = this.#lookAtContexts()
+        const between = this.#readOnlySources ? [] : this.#lookAtContexts()
         if (readings++ > 0 && between.length && retries++ >= installationRetries) throw new PackageLinksUnsettledError(between)
         // Reading the snapshot discards a pending configuration change, so the hover budget holds still.
         const snapshot = await this.#budgets.steady(async () => {
@@ -971,20 +982,31 @@ export class NativeCompiler {
           }
         }
         for (const names of others.values()) for (const file of names) members.add(file)
-        const missing = [...members].filter((file) => this.#ownsContent(file) && !this.#open.has(file))
-        const departed = [...this.#open.keys()].filter((file) => !members.has(file) && !this.#entries.includes(file))
-        // What these programs read stays in the server's memory, whether or not they become a state.
-        this.#consume(this.configPath, files, began)
-        for (const [config, names] of others) this.#consume(config, names, began)
+        const missing = this.#readOnlySources
+          ? [...members].filter((file) => {
+              const derived = this.#copies.get(file)
+              return derived !== undefined && !derived.sameOffsets && !this.#open.has(file)
+            })
+          : [...members].filter((file) => this.#ownsContent(file) && !this.#open.has(file))
+        const departed = this.#readOnlySources
+          ? []
+          : [...this.#open.keys()].filter((file) => !members.has(file) && !this.#entries.includes(file))
+        if (!this.#readOnlySources) {
+          // What these programs read stays in the server's memory, whether or not they become a state.
+          this.#consume(this.configPath, files, began)
+          for (const [config, names] of others) this.#consume(config, names, began)
+        }
         if (!missing.length && !departed.length && !unopened.length) {
-          // The programs are built. If a marker changed while they were, they may hold a mixture, and are not kept.
-          const unsettled = [...this.#installations.values()].filter((installation) => !installation.endReading())
-          if (unsettled.length) {
-            await snapshot.dispose()
-            // The tree's own installed reads follow, and a marker not yet reported is: an open page asks again.
-            this.#announce(unsettled)
-            if (retries++ >= installationRetries || unsettled.some((installation) => installation.failure)) throw new InstallationUnsettledError(unsettled)
-            break
+          if (!this.#readOnlySources) {
+            // The programs are built. If a marker changed while they were, they may hold a mixture, and are not kept.
+            const unsettled = [...this.#installations.values()].filter((installation) => !installation.endReading())
+            if (unsettled.length) {
+              await snapshot.dispose()
+              // The tree's own installed reads follow, and a marker not yet reported is: an open page asks again.
+              this.#announce(unsettled)
+              if (retries++ >= installationRetries || unsettled.some((installation) => installation.failure)) throw new InstallationUnsettledError(unsettled)
+              break
+            }
           }
           // Where each program's files are in the sources, and every directory its imports resolve from.
           const programs = new Map([[this.configPath, files] as const, ...others].map(([config, names]) => {
@@ -995,15 +1017,15 @@ export class NativeCompiler {
             return [config, { places, holding, directories: new Set([...holding, ...this.#knownContexts(config)]) }] as const
           }))
           const looked = new Map<string, ResolutionContext>()
-          let admitted
+          let admitted: { readonly discovered: boolean; readonly replaced: readonly string[] } | undefined
           try {
             for (const { directories } of programs.values()) for (const directory of directories) if (!looked.has(directory)) looked.set(directory, resolutionContext(directory))
-            admitted = this.#admitContexts(looked)
+            if (!this.#readOnlySources) admitted = this.#admitContexts(looked)
           } catch (error) {
             await snapshot.dispose()
             throw error
           }
-          if (admitted.discovered || admitted.replaced.length) {
+          if (admitted && (admitted.discovered || admitted.replaced.length)) {
             // The programs may have been resolved through other links and manifests than these: they are not kept, and the server resolves again.
             await snapshot.dispose()
             if (admitted.replaced.length ? retries++ >= installationRetries : discoveries++ >= discoveryReadings) throw new PackageLinksUnsettledError(admitted.replaced)

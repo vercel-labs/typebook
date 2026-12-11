@@ -2,7 +2,7 @@ import path from 'node:path/posix'
 import MarkdownIt from 'markdown-it'
 import { SyntaxKind } from 'typescript/ast'
 import { comparable, displayTokens, formatDisplay } from './display-text.ts'
-import type { CodeHighlighter } from './highlight.ts'
+import type { CodeHighlighterBase } from './highlight-core.ts'
 import { hoverLengths, type HoverBudget } from './hover-budget.ts'
 import { readLevels, type Levels } from './reading-levels.ts'
 import type { ExpansionLimit } from './shared/expansion-limit.ts'
@@ -101,7 +101,7 @@ export async function nameInspection(
   level: number,
   display: NameDisplays,
   definition: () => Promise<{ readonly file: string; readonly line: number } | undefined>,
-  highlighter: CodeHighlighter,
+  highlighter: CodeHighlighterBase,
   sourceLink?: (uri: URL) => Promise<string | undefined>,
 ): Promise<NameInspection | undefined> {
   const compact = await display(0, 'compact')
@@ -132,7 +132,7 @@ export async function nameInspection(
   }
 }
 
-function view(level: number, display: NameDisplay, name: string, highlighter: CodeHighlighter): NameView {
+function view(level: number, display: NameDisplay, name: string, highlighter: CodeHighlighterBase): NameView {
   const text = formatDisplay(display.text)
   return {
     level,
@@ -167,7 +167,7 @@ const memberContext = { before: 'class Preview { ', after: '\n}' }
  * before the member is read as written. So is a member whose start is not
  * certain, and every other display.
  */
-function displayMarkup(text: string, name: string, category: string | undefined, highlighter: CodeHighlighter): string {
+function displayMarkup(text: string, name: string, category: string | undefined, highlighter: CodeHighlighterBase): string {
   const start = category !== undefined && memberCategories.has(category) ? memberStart(text, name) : undefined
   if (start === undefined) return highlighter.html(text, 'typescript')
   const context = { text: memberContext.before + text.slice(start) + memberContext.after, language: 'typescript' }

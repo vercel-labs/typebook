@@ -30,6 +30,7 @@ import { heritageFacts, mergedDeclarations, sideOf, type HeritageFacts, type Mem
 import { documentationSelections, ownSummary, type DocumentationOrigin, type DocumentationSelection, type PresentedMethod } from './inherited-documentation.ts'
 import { memberRelationships, type RelationshipKind, type RelationshipSite } from './member-relationships.ts'
 import { authoredCommentText, jsdocBindings, seeName, type JSDocBindings } from './jsdoc-links.ts'
+import { isDefaultLibraryPath, resolveHandle, resolveHandles } from './resolve-handles.ts'
 import { constructorAddress, legacyMemberAddress, memberAddress, overloadAddress, type AddressedRow, type RowMember } from './row-addresses.ts'
 import { callSignatures, callableSite, overloadPosition, returnText, type CallableSite, type SignatureNode, type SignatureSite } from './signatures.ts'
 import { sourceLanguage } from './source-files.ts'
@@ -358,7 +359,7 @@ export async function signatureNameSite(
   const node = declarationAt(source, declaration.site.position)
   const symbol = await state.checker.getSymbolAtLocation(getNameOfDeclaration(node) ?? node)
   const signature = symbol && (await callSignatures(state, symbol))[position]
-  const written = await signature?.declaration?.resolve(state.project)
+  const written = await resolveHandle(state.project, signature?.declaration)
   const name = written && getNameOfDeclaration(written)
   if (!written || !name) return undefined
   const file = written.getSourceFile()
@@ -801,7 +802,7 @@ async function symbolProse(
       for (const base of await property.heritage.of(holders, property.side)) {
         const member = base.properties.get(symbol.name)
         const handle = member?.valueDeclaration ?? member?.declarations[0]
-        const written = handle && await handle.resolve(building.state.project)
+        const written = await resolveHandle(building.state.project, handle)
         if (!member || !written || visited.has(written)) continue
         visited.add(written)
         const supplied = (await building.state.checker.getDocumentationCommentOfSymbol(member)).trim()
@@ -1198,11 +1199,26 @@ function writtenName(name: string, node: Node, source: SourceFile): string {
  */
 async function memberSites(state: CompilerState, type: Type, side: MemberSide, { definition, declaration, writtenHere }: Listing): Promise<readonly MemberSite[]> {
   const properties = await state.checker.getPropertiesOfType(type)
+  const handles = properties.map((property) => property.valueDeclaration ?? property.declarations[0])
+  // Check default-library membership once per unique handle path via cached
+  // program metadata BEFORE resolving ASTs, so extending DOM or built-in types
+  // (e.g. HTMLElement with 350+ members in lib.dom.d.ts) never fetches those
+  // default-library ASTs over IPC.
+  const uniquePaths = [...new Set(handles.flatMap((handle) => (handle ? [handle.path] : [])))]
+  const defaultLibrary = new Map(
+    await Promise.all(uniquePaths.map(async (filePath) => [filePath, await isDefaultLibraryPath(state.project, filePath)] as const)),
+  )
+  const kept = properties.map((property, index) => {
+    const handle = handles[index]
+    return handle && !defaultLibrary.get(handle.path) ? { property, handle } : undefined
+  })
+  const resolved = await resolveHandles(state.project, kept.map((entry) => entry?.handle))
   const sites = await Promise.all(
-    properties.map(async (property): Promise<MemberSite | undefined> => {
-      const handle = property.valueDeclaration ?? property.declarations[0]
-      const node = handle && (await handle.resolve(state.project))
-      if (!node || !(await isListedMember(state, node))) return undefined
+    kept.map(async (entry, index): Promise<MemberSite | undefined> => {
+      if (!entry) return undefined
+      const { property } = entry
+      const node = resolved[index]
+      if (!node || !isPublicMember(node)) return undefined
       // A constructor's type also has what a namespace merged with the class exports. Those are declarations of
       // their own; the class's members are what a class or an object type writes.
       if (side === 'static' && !isWrittenMember(node)) return undefined
@@ -1233,11 +1249,6 @@ async function memberSites(state: CompilerState, type: Type, side: MemberSide, {
   return sites.filter((site) => site !== undefined)
 }
 
-/** Member rows omit private members and declarations supplied by the standard library. */
-async function isListedMember(state: CompilerState, node: Node): Promise<boolean> {
-  return isPublicMember(node) && !(await state.program.isSourceFileDefaultLibrary(node.getSourceFile()))
-}
-
 /** Written in a class body or an object type, as a member is. */
 function isWrittenMember(node: Node): boolean {
   const holder = node.parent
@@ -1249,6 +1260,11 @@ function isPublicMember(node: Node): boolean {
   const name = getNameOfDeclaration(node as Declaration)
   if (name && is.isPrivateIdentifier(name)) return false
   return (getCombinedModifierFlags(node as Declaration) & (ModifierFlags.Private | ModifierFlags.Protected)) === 0
+}
+
+/** Member rows omit private members and declarations supplied by the standard library. */
+async function isListedMember(state: CompilerState, node: Node): Promise<boolean> {
+  return isPublicMember(node) && !(await state.program.isSourceFileDefaultLibrary(node.getSourceFile()))
 }
 
 /**
@@ -1287,7 +1303,7 @@ async function inferredMember(state: CompilerState, property: Symbol, node: Node
 async function writtenGetterType(state: CompilerState, property: Symbol, node: Node): Promise<Node | undefined> {
   if (is.isGetAccessorDeclaration(node)) return node.type
   if (!is.isSetAccessorDeclaration(node)) return undefined
-  const declarations = await Promise.all(property.declarations.map((handle) => handle.resolve(state.project)))
+  const declarations = await resolveHandles(state.project, property.declarations)
   return declarations.find((declaration): declaration is GetAccessorDeclaration => declaration !== undefined && is.isGetAccessorDeclaration(declaration))?.type
 }
 
