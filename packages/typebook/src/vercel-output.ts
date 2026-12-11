@@ -365,7 +365,7 @@ export async function writeVercelOutput(options: VercelOutputOptions): Promise<V
   const out = path.resolve(options.out)
   if (existsSync(out) && !existsSync(path.join(out, 'config.json')))
     throw new Error(`--out ${out} exists and is not an output this reader wrote; choose another directory or remove it`)
-  const partial = `${out}.partial-${process.pid}`
+  const partial = `${path.join(path.dirname(out), `.${path.basename(out)}`)}.partial-${process.pid}`
   await rm(partial, { recursive: true, force: true })
   try {
     // Every output file with its SHA-256, by its path in the output; function files also by part.

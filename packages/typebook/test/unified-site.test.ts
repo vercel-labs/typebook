@@ -491,3 +491,74 @@ test('guide permalinks reject collisions with API modules and publish non-collid
     /Duplicate published page URL "modules\/core\.html" claimed by API module core/,
   )
 })
+
+test('frontmatter documentTitle, description, and canonical render in head, and dist build stages under dot-directory without OOM', async (t) => {
+  const repo = createRepo('typebook-head-meta-')
+  t.after(repo.cleanup)
+
+  repo.write('package.json', JSON.stringify({ name: 'meta-fixture', type: 'module' }))
+  repo.write('tsconfig.json', JSON.stringify({
+    compilerOptions: { target: 'ES2024', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, skipLibCheck: true, types: [] },
+    include: ['src/**/*.ts'],
+  }))
+  repo.write('src/index.ts', 'export const ok = true\n')
+  repo.write(
+    'docs/home.md',
+    [
+      '---',
+      'documentTitle: "Axiomatic — Design from relationships"',
+      'description: "Relationship-first design primitives."',
+      'canonical: "https://axioms.design/"',
+      'layout: editorial',
+      '---',
+      '',
+      '# Axiomatic',
+      '',
+      '<a href="/manifesto/index.html">Manifesto</a>',
+    ].join('\n'),
+  )
+  repo.write(
+    'docs/manifesto.md',
+    [
+      '---',
+      'title: Manifesto',
+      'permalink: /manifesto/index.html',
+      'layout: editorial',
+      'description: "Building on portable semantics."',
+      'canonical: "https://axioms.design/manifesto/"',
+      '---',
+      '',
+      '# Manifesto',
+    ].join('\n'),
+  )
+  repo.write('documentation/typebook.json', JSON.stringify({
+    name: 'Axiomatic',
+    sections: [
+      { id: 'manifesto', label: 'Manifesto', href: 'manifesto/index.html' },
+      { id: 'api', label: 'API', href: 'modules/core.html' },
+    ],
+    entries: [{ module: 'core', file: '../src/index.ts', title: 'Core' }],
+  }))
+  repo.write('documentation/typedoc.json', JSON.stringify({
+    tsconfig: '../tsconfig.json',
+    readme: '../docs/home.md',
+    projectDocuments: ['../docs/manifesto.md'],
+  }))
+
+  // Build directly into an unignored `dist/` directory inside the repo.
+  const out = path.join(repo.root, 'dist')
+  const report = await buildSite({ root: repo.root, out, fixedSources: true })
+  assert.equal(report.attempts, 1)
+  assert.deepEqual(report.missing, [])
+
+  const homeHtml = readFileSync(path.join(out, 'index.html'), 'utf8')
+  assert.match(homeHtml, /<title>Axiomatic — Design from relationships<\/title>/)
+  assert.match(homeHtml, /<meta name="description" content="Relationship-first design primitives\.">/)
+  assert.match(homeHtml, /<link rel="canonical" href="https:\/\/axioms\.design\/">/)
+  assert.match(homeHtml, /href="manifesto\/index\.html" data-destination="site"/)
+
+  const manifestoHtml = readFileSync(path.join(out, 'manifesto/index.html'), 'utf8')
+  assert.match(manifestoHtml, /<title>Manifesto \| Axiomatic<\/title>/)
+  assert.match(manifestoHtml, /<meta name="description" content="Building on portable semantics\.">/)
+  assert.match(manifestoHtml, /<link rel="canonical" href="https:\/\/axioms\.design\/manifesto\/">/)
+})

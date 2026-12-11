@@ -27,6 +27,18 @@ test('a page links to its site addresses: attributes, styles and media inside sc
   assert.deepEqual(links('_reader/reader.css', "src: url('fonts/Geist.woff2')"), ['_reader/fonts/Geist.woff2'])
 })
 
+test('HTML link scanning ignores url(...) inside source-viewer code blocks and preserves CSS url(...)', () => {
+  const html = [
+    '<style>.a { background: url("../../_media/bg.svg"); }</style>',
+    '<div style="background-image: url(\'../../_media/inline.png\')"></div>',
+    '<pre class="source-code"><code>const css = `src: url(&quot;../../../_reader/fonts/Geist.woff2&quot;)`;</code></pre>',
+  ].join('')
+  assert.deepEqual(new Set(links('files/scripts/build.ts.html', html)), new Set([
+    '_media/bg.svg',
+    '_media/inline.png',
+  ]))
+})
+
 test('publication follows both sources of a themed screenshot', () => {
   const html = '<picture data-theme-picture><source media="(prefers-color-scheme: dark)" srcset="../_media/docs/media/dark.jpg"><img src="../_media/docs/media/light.jpg"></picture>'
   assert.deepEqual(new Set(links('documents/guide.html', html)), new Set([
