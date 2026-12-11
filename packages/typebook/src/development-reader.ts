@@ -344,34 +344,138 @@ async function assetFiles(directory: string): Promise<readonly string[]> {
 }
 
 /**
+ * Canonical CSS Cascade Layer order emitted at the very top of `reader.css`.
+ * Per CSS Cascade Level 5 §6.4.1, dot-separated names form nested sub-layers
+ * under a shared parent tree; nesting Typebook and site layers inside `axm.*`
+ * between `axm.layout` and `axm.sim`/`axm.regimes` guarantees that
+ * `@design-axioms/color`'s `axm.regimes` (`prefers-contrast` and
+ * `forced-colors`) genuinely outranks every author and site layer across all
+ * browsers.
+ */
+export const cascadeLayerOrder = `@layer
+  axm.tokens,
+  axm.surfaces,
+  axm.states,
+  axm.utilities,
+  axm.layout,
+  axm.typebook.reset,
+  axm.typebook.base,
+  axm.typebook.components,
+  axm.site.editorial,
+  axm.site.instruments,
+  axm.sim,
+  axm.regimes;`
+
+/**
+ * Extracts `@property` at-rules so they can be emitted at stylesheet top level
+ * rather than nested inside `@scope` or a style rule (where CSS parsers drop
+ * them per CSS Properties & Values Level 1).
+ */
+export function extractAtPropertyRules(css: string): { readonly properties: string; readonly body: string } {
+  const properties: string[] = []
+  let body = ''
+  let index = 0
+  let copyFrom = 0
+  while (index < css.length) {
+    if (css[index] === '/' && css[index + 1] === '*') {
+      const end = css.indexOf('*/', index + 2)
+      index = end < 0 ? css.length : end + 2
+      continue
+    }
+    if (css[index] === '"' || css[index] === "'") {
+      const quote = css[index]
+      index++
+      while (index < css.length && css[index] !== quote) {
+        if (css[index] === '\\') index++
+        index++
+      }
+      index++
+      continue
+    }
+    if (css.startsWith('@property', index) && !/[\w-]/.test(css[index + '@property'.length] ?? '')) {
+      const open = css.indexOf('{', index)
+      if (open < 0) break
+      let depth = 1
+      let cursor = open + 1
+      while (cursor < css.length && depth > 0) {
+        const ch = css[cursor]
+        if (ch === '/' && css[cursor + 1] === '*') {
+          const end = css.indexOf('*/', cursor + 2)
+          cursor = end < 0 ? css.length : end + 2
+          continue
+        }
+        if (ch === '"' || ch === "'") {
+          const quote = ch
+          cursor++
+          while (cursor < css.length && css[cursor] !== quote) {
+            if (css[cursor] === '\\') cursor++
+            cursor++
+          }
+        } else if (ch === '{') {
+          depth++
+        } else if (ch === '}') {
+          depth--
+        }
+        cursor++
+      }
+      body += css.slice(copyFrom, index)
+      properties.push(css.slice(index, cursor).trim())
+      // Consume a single trailing newline left behind by the extracted rule.
+      if (css[cursor] === '\r' && css[cursor + 1] === '\n') cursor += 2
+      else if (css[cursor] === '\n') cursor++
+      index = cursor
+      copyFrom = cursor
+      continue
+    }
+    index++
+  }
+  body += css.slice(copyFrom)
+  return { properties: properties.join('\n'), body: body.replace(/^\n+/, '') }
+}
+
+/**
+ * Wraps a layout stylesheet in `@layer axm.layout { @scope (<root>) to (.axm-specimen) { ... } }`
+ * with any `@property` registrations hoisted to stylesheet top level.
+ */
+function scopeLayoutStylesheet(css: string, root: string): string {
+  const { properties, body } = extractAtPropertyRules(css)
+  const scoped = `@layer axm.layout {\n@scope (${root}) to (.axm-specimen) {\n${body}\n}\n}\n`
+  return properties ? `${properties}\n${scoped}` : scoped
+}
+
+/**
  * The layout package's stylesheet, applying inside a source explorer and nowhere
- * else. As published, its rules select any element that carries the package's
- * attributes. A guide can hold examples written with those attributes, and the
- * guide's author supplies their styles. `:where` keeps each rule's specificity
- * as published, so the reader's own rules override it as the package describes.
+ * else (stopping at `.axm-specimen` boundaries). `@scope` keeps zero added
+ * specificity and `@layer axm.layout` keeps the reader's own layers above it.
  */
 async function sourceExplorerLayoutStylesheet(): Promise<string> {
   // Resolved when a checkout bundles: the installed reader holds the result and not the package.
   const published = await readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/more.css')), 'utf8')
-  return `:where([data-source-explorer]) {\n${published}}\n`
+  return scopeLayoutStylesheet(published, '[data-source-explorer]')
 }
 
 /**
  * Core Axiomatic layout rules scoped strictly to `<axiomatic-layout>`, plus
  * standalone Shell geometry from `@design-axioms/layout/shell.css` scoped to
- * `.page-layout`, leaving guides and unrelated elements carrying `data-axm`
- * or `data-axm-mechanical` untouched.
+ * `.page-layout`, leaving guides, specimens, and unrelated elements carrying
+ * `data-axm` or `data-axm-mechanical` untouched.
  */
 async function coreLayoutStylesheet(): Promise<string> {
   const [published, shell] = await Promise.all([
     readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/style.css')), 'utf8'),
     readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/shell.css')), 'utf8'),
   ])
-  const scopedShell = shell
-    .replaceAll('[data-axm=Shell]', ':where(.page-layout)[data-axm=Shell]')
-    .replaceAll('[data-axm="Shell"]', ':where(.page-layout)[data-axm=Shell]')
+  // Inside `@scope (axiomatic-layout)`, selectors without `:scope` match only
+  // descendants, so root `axiomatic-layout` rules include `:scope` explicitly.
+  const rootAwarePublished = published
+    .replace(/^axiomatic-layout(\[hidden\])?\s*\{/gm, ':scope$1, axiomatic-layout$1 {')
+    .replace(/:where\(axiomatic-layout,/g, ':where(:scope, axiomatic-layout,')
+  const { properties: shellProperties, body: shellBody } = extractAtPropertyRules(shell)
+  const scopedShell = shellBody
+    .replace(/\[data-axm=(?:"Shell"|'Shell'|Shell)(?:\s+i)?\]/gi, ':where(.page-layout)[data-axm="Shell" i]')
     .replace(/(\[data-axm-mechanical(?:=slot)?\])/g, ':where(.page-layout) > $1')
-  return `:where(axiomatic-layout) {\n${published}}\n${scopedShell}\n`
+  const layeredShell = `@layer axm.layout {\n${scopedShell}\n}\n`
+  return `${scopeLayoutStylesheet(rootAwarePublished, 'axiomatic-layout')}${shellProperties ? `${shellProperties}\n` : ''}${layeredShell}`
 }
 
 /**
@@ -380,7 +484,7 @@ async function coreLayoutStylesheet(): Promise<string> {
  */
 async function inlineLayoutStylesheet(): Promise<string> {
   const published = await readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/inline.css')), 'utf8')
-  return `:where(.code-block) {\n${published}}\n`
+  return scopeLayoutStylesheet(published, '.code-block')
 }
 
 /**
@@ -434,9 +538,11 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
     }),
   ])
   const fonts = (await readFile(path.join(implementation, 'fonts/style.css'), 'utf8')).replaceAll("url('./", "url('fonts/")
+  const symbolIconCss = await readFile(path.join(implementation, 'src/shared/symbol-icon/symbol-icon.css'), 'utf8')
   const css = [
+    cascadeLayerOrder,
     fonts,
-    await readFile(path.join(implementation, 'src/shared/symbol-icon/symbol-icon.css'), 'utf8'),
+    `@layer axm.typebook.components {\n${symbolIconCss}\n}`,
     readerColorStylesheet(),
     await sourceExplorerLayoutStylesheet(),
     await coreLayoutStylesheet(),

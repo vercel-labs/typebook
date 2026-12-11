@@ -70,9 +70,9 @@ ${branding.favicon ? html`<link rel="icon" href="${link(pagePaths.media(branding
 <div class="header-actions"><button class="header-control outline-trigger" type="button" command="toggle-popover" commandfor="page-menu" popovertarget="page-menu" aria-label="On this page" title="On this page"${raw(hasOutline ? '' : ' hidden')}>${raw(siteIcon('table-of-contents', 18))}</button><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${themeControl()}</div>
 </header>
 <div class="page-layout" data-section="${input.section}" data-axm="Shell">
-<aside class="site-menu" id="site-menu" popover="auto" data-axm-shell-region="primary">${collapseNavigation}<div data-reader-part="navigation">${parts.navigation}</div><script>${raw(scrollBootstrap)}</script></aside>
+<div class="site-menu" id="site-menu" popover="auto" data-axm-shell-region="primary">${collapseNavigation}<div data-reader-part="navigation">${parts.navigation}</div><script>${raw(scrollBootstrap)}</script></div>
 <main class="content" id="content" data-reader-part="main" data-axm-shell-region="main">${parts.main}</main>
-<aside class="page-menu" id="page-menu" popover="auto" data-axm-shell-region="secondary"${raw(hasOutline ? '' : ' hidden')}><p class="outline-heading">On this page</p><div data-reader-part="outline">${parts.outline}</div></aside>
+<div class="page-menu" id="page-menu" popover="auto" data-axm-shell-region="secondary"${raw(hasOutline ? '' : ' hidden')}><p class="outline-heading">On this page</p><div data-reader-part="outline">${parts.outline}</div></div>
 </div>
 <div class="reader-update" id="reader-update" role="status" aria-live="polite" hidden></div>
 </body>
@@ -81,8 +81,8 @@ ${branding.favicon ? html`<link rel="icon" href="${link(pagePaths.media(branding
 
 function themeControl(): Markup {
   const choice = (value: string, label: string, icon: 'sun' | 'moon' | 'monitor') =>
-    html`<button type="button" data-theme-choice="${value}" aria-pressed="false">${raw(siteIcon(icon, 16))}${label}</button>`
-  return html`<button class="header-control theme-trigger" type="button" popovertarget="theme-menu" aria-label="Theme: System" title="Theme: System">${raw(siteIcon('monitor', 18))}</button><div id="theme-menu" class="theme-menu" popover="auto" role="group" aria-label="Theme">${choice('light', 'Light', 'sun')}${choice('dark', 'Dark', 'moon')}${choice('os', 'System', 'monitor')}</div>`
+    html`<label class="theme-choice"><input type="radio" name="reader-theme" value="${value}"${raw(value === 'os' ? ' checked' : '')}>${raw(siteIcon(icon, 16))}<span>${label}</span></label>`
+  return html`<button class="header-control theme-trigger" type="button" popovertarget="theme-menu" aria-label="Theme: System" title="Theme: System">${raw(siteIcon('monitor', 18))}</button><div id="theme-menu" class="theme-menu" popover="auto"><fieldset class="theme-choices"><legend class="visually-hidden">Theme</legend>${choice('light', 'Light', 'sun')}${choice('dark', 'Dark', 'moon')}${choice('os', 'System', 'monitor')}</fieldset></div>`
 }
 
 // Applied before first paint so the theme and the collapsed rail state never flash.
