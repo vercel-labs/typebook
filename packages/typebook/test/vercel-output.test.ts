@@ -100,6 +100,16 @@ test('vercel.json-style redirects compile cleanly and run before filesystem/stat
   })
   assert.equal(withHasNamedCapture.headers?.['Location'], 'https://axioms.design/$sub/$path')
 
+  const repeatedCustom = compileVercelRedirect({
+    source: '/old/:path([a-z]+)+',
+    destination: '/new/:path+',
+    permanent: true,
+  })
+  assert.deepEqual(expand(repeatedCustom, '/old/a/b'), { status: 308, location: '/new/a/b' })
+  assert.deepEqual(expand(repeatedCustom, '/old/solo'), { status: 308, location: '/new/solo' })
+  assert.equal(expand(repeatedCustom, '/old'), undefined)
+  assert.equal(expand(repeatedCustom, '/old/123'), undefined)
+
   const routes = buildOutputRoutes({
     redirects: [
       { source: '/:path(concepts(?:/.*)?)', destination: 'https://www.axioms.design/:path*', permanent: false },

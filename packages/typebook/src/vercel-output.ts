@@ -143,6 +143,8 @@ export function compileVercelRedirect(redirect: VercelRedirect): Exclude<VercelO
           pattern += `(?:/(?<${name}>${customRegex}))?`
         } else if (precededBySlash && modifier === '*' && customRegex !== undefined) {
           pattern += `(?:/(?<${name}>(?:${customRegex})(?:/(?:${customRegex}))*))?`
+        } else if (precededBySlash && modifier === '+' && customRegex !== undefined) {
+          pattern += `/(?<${name}>(?:${customRegex})(?:/(?:${customRegex}))*)`
         } else {
           if (precededBySlash) pattern += '/'
           if (customRegex !== undefined) {
