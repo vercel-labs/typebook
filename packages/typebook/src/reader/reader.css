@@ -2694,7 +2694,7 @@ axiomatic-layout > .chapter-nav {
 .source-file-list code { background: none; padding: 0; }
 
 /* Identity and actions share one header; several files add a web-native file row below it. */
-.source-explorer { overflow: clip; min-inline-size: 0; anchor-scope: --source-picker-row; }
+.source-explorer { overflow: clip; min-inline-size: 0; }
 .source-explorer > .code-actions { gap: 8px; }
 .source-explorer-header {
   display: flex;
@@ -2724,18 +2724,18 @@ axiomatic-layout > .chapter-nav {
   overflow: hidden;
   font-weight: 500;
 }
-.source-explorer:has(.source-file-row > [data-source-parking] > .source-file-tab[data-active]) .source-explorer-parked-file,
+.source-explorer:has(.source-file-row > [data-source-panel] > .source-file-tab[data-active]) .source-explorer-parked-file,
 .source-explorer:has(.source-explorer-parked-file:focus-within) .source-explorer-parked-file {
   display: inline-flex;
 }
-.source-explorer:has(.source-file-row > [data-source-parking] > .source-file-tab[data-active]) .source-explorer-dir,
+.source-explorer:has(.source-file-row > [data-source-panel] > .source-file-tab[data-active]) .source-explorer-dir,
 .source-explorer:has(.source-explorer-parked-file:focus-within) .source-explorer-dir {
   color: var(--color-text-aside);
   flex: 0 100 auto;
   min-inline-size: 16px;
 }
 .code-actions .code-source a.source-explorer-parked-file:hover { color: var(--color-link); text-decoration: underline; }
-.source-explorer-parked-file code { display: flex; min-inline-size: 0; overflow: hidden; }
+.source-explorer .source-explorer-parked-file > code { display: flex; min-inline-size: 0; overflow: hidden; white-space: nowrap; }
 .source-explorer-parked-file .tab-directory { flex: 0 10 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .source-explorer-parked-file .tab-file { flex: 0 1 auto; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 .source-explorer-parked-file svg { flex: none; inline-size: 14px; block-size: 14px; margin: 0; color: var(--color-text-aside); }
@@ -2750,10 +2750,9 @@ harness-source-tabs { display: block; min-inline-size: 0; }
   border-bottom: 1px solid var(--color-accent);
   background: var(--color-background-secondary);
   overflow-x: auto;
-  anchor-name: --source-picker-row;
 }
 .source-file-row:not([data-axm-more]) > .source-more-trigger,
-.source-file-row:not([data-axm-more]) > .source-tabs-parking { display: none; }
+.source-file-row:not([data-axm-more]) > .source-tabs-panel { display: none; }
 .source-file-tab { position: relative; display: inline-flex; flex: none; }
 .source-file-link {
   display: inline-flex;
@@ -2771,10 +2770,11 @@ harness-source-tabs { display: block; min-inline-size: 0; }
   flex: none;
 }
 .source-file-link .tree-icon { flex: none; }
-.source-file-link code {
+.source-explorer .source-file-link > code {
   display: flex;
   font-size: 1em;
   max-inline-size: 24.4ch;
+  white-space: nowrap;
 }
 .source-file-link .tab-directory,
 .source-file-link .tab-file {
@@ -2825,112 +2825,58 @@ harness-source-tabs { display: block; min-inline-size: 0; }
 .source-more-trigger svg { flex: none; inline-size: 14px; block-size: 14px; transform: rotate(90deg); }
 .source-more-trigger:hover { color: var(--color-text); }
 .source-more-trigger:focus-visible { outline: 2px solid var(--color-link); outline-offset: -4px; }
-.source-file-row:has(> [data-source-parking] > .source-file-tab[data-active]) > .source-more-trigger {
+.source-file-row:has(> [data-source-panel] > .source-file-tab[data-active]) > .source-more-trigger {
   background: var(--color-background);
   color: var(--color-text);
   border-bottom-color: currentColor;
 }
 
-.source-file-picker {
-  position-anchor: --source-picker-row;
-  inset: auto;
-  inset-block-start: anchor(bottom);
-  inset-inline-start: max(12px, anchor(left));
-  margin: 6px 0;
-  inline-size: min(460px, calc(100dvi - 24px));
-  inline-size: min(460px, anchor-size(width), calc(100dvi - 24px));
-  max-block-size: calc(100dvb - 24px);
-  position-try-fallbacks: flip-block, --source-picker-viewport;
-  overflow: auto;
-  padding: 8px;
+.source-tabs-panel:popover-open {
+  padding: 4px;
+  gap: 2px;
   border: 1px solid var(--color-accent);
   border-radius: 8px;
   background: var(--color-background);
   color: var(--color-text);
   box-shadow: var(--code-ui-shadow);
   font: inherit;
+  position-try-fallbacks: flip-block, --source-panel-viewport;
 }
-.source-file-picker .picker-heading {
+@position-try --source-panel-viewport {
+  inset-block: 12px;
+  margin-block: 0;
+  align-self: center;
+}
+.source-tabs-panel:popover-open .source-file-tab {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 6px 4px;
+  min-inline-size: 0;
 }
-.source-file-picker .picker-title { margin: 0; font-size: 13px; font-weight: 600; }
-.source-file-picker .picker-close {
-  border: 0;
-  background: none;
-  color: var(--color-text-aside);
-  font: inherit;
-  font-size: 12.5px;
-  padding: 4px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-.source-file-picker .picker-close:hover { background: var(--color-background-secondary); color: var(--color-text); }
-.source-file-picker .picker-close:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
-.source-file-picker .picker-guidance {
-  display: grid;
-  margin: 0 6px 6px;
-  font-size: 12px;
-  color: var(--color-text-aside);
-}
-.source-file-picker .picker-guidance > span { grid-area: 1 / 1; }
-.source-file-picker .picker-all-fit { visibility: hidden; }
-.source-explorer:has(.source-file-row:not([data-axm-more-disclosing])) .source-file-picker .picker-all-fit { visibility: visible; }
-.source-explorer:has(.source-file-row:not([data-axm-more-disclosing])) .source-file-picker .picker-overflow { visibility: hidden; }
-.source-file-picker ul { list-style: none; margin: 0; padding: 0; }
-.source-file-picker li {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-inline-end: 4px;
-  border-radius: 6px;
-}
-.source-file-picker li:has([aria-current='true']) { background: var(--color-background-secondary); }
-.source-file-picker [data-pick-file] {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
+.source-tabs-panel:popover-open .source-file-link {
   flex: 1;
   min-inline-size: 0;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  text-align: start;
-  cursor: pointer;
+  padding: 8px 12px;
+  border-radius: 4px;
+  border-bottom-color: transparent;
+  white-space: nowrap;
 }
-.source-file-picker [data-pick-file]:hover { background: var(--color-background-secondary); }
-.source-file-picker [data-pick-file]:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
-.source-file-picker code { font-size: 0.95em; overflow-wrap: anywhere; min-inline-size: 0; }
-.source-file-picker .picker-current {
-  display: none;
-  flex: none;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--color-text-aside);
+.source-tabs-panel:popover-open .source-file-link[aria-current='true'] {
+  padding: 8px 32px 8px 12px;
+  background: var(--color-background-secondary);
+  border-bottom-color: transparent;
 }
-.source-file-picker [aria-current='true'] > .picker-current { display: inline; }
-.source-file-picker .picker-open {
-  flex: none;
-  inline-size: 32px;
-  block-size: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  color: var(--color-text-aside);
-  text-decoration: none;
+.source-tabs-panel:popover-open .source-file-link:hover {
+  background: var(--color-background-secondary);
 }
-.source-file-picker .picker-open:hover { color: var(--color-text); background: var(--color-background-secondary); text-decoration: none; }
-.source-file-picker .picker-open:focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
-.source-file-picker .picker-open svg { inline-size: 14px; block-size: 14px; }
+.source-tabs-panel:popover-open .source-file-link > code {
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: nowrap;
+}
+.source-tabs-panel:popover-open .source-file-tab .code-source-open {
+  inset-inline-end: 4px;
+}
 
 .source-explorer .code-block { margin: 0; border: 0; border-radius: 0; background: var(--color-background); }
 .source-explorer pre { max-block-size: 22rem; scrollbar-width: thin; }

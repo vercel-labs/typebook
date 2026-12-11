@@ -10,22 +10,21 @@ test.use({ written: {
   [longFile]: '# Long guide\n',
 } })
 
-test('the 2-bar Source Picker uses More inert parking, preserves member widths, and adapts down to 160px', async ({ page, project }) => {
+test('the 2-bar Source Picker uses More native panel mode, preserves member widths, and adapts down to 200px', async ({ page, project }) => {
   await page.goto(`${project.origin}getting-started/index.html`)
   const explorer = page.locator('[data-source-explorer]')
   const row = explorer.locator('[data-source-row]')
-  const parking = explorer.locator('[data-source-parking]')
+  const panel = explorer.locator('[data-source-panel]')
   await expect(row).toHaveAttribute('data-axm-more', 'row')
 
-  // Web-native semantics & hygiene (no tablist/tab/tabpanel, no picker headings, no pre region).
+  // Web-native semantics & hygiene (no tablist/tab/tabpanel, no duplicate picker, no pre region).
   const hygiene = await explorer.evaluate((el) => ({
     tablist: el.querySelectorAll('[role="tablist"], [role="tab"], [role="tabpanel"]').length,
-    headings: el.querySelectorAll('[data-file-picker] h1, [data-file-picker] h2, [data-file-picker] h3').length,
+    duplicatePicker: el.querySelectorAll('[data-file-picker], [data-source-parking]').length,
     preRegions: el.querySelectorAll('pre[role="region"]').length,
-    parkingPart: el.querySelector('[data-source-parking]')?.getAttribute('data-axm-more'),
-    parkingHasPopover: el.querySelector('[data-source-parking]')?.hasAttribute('popover'),
-    parkingInert: el.querySelector('[data-source-parking]')?.hasAttribute('inert'),
-    parkingHidden: el.querySelector('[data-source-parking]')?.getAttribute('aria-hidden'),
+    panelPart: el.querySelector('[data-source-panel]')?.getAttribute('data-axm-more'),
+    panelHasPopover: el.querySelector('[data-source-panel]')?.hasAttribute('popover'),
+    panelInert: el.querySelector('[data-source-panel]')?.hasAttribute('inert'),
     manualSlotOrGap: el.querySelectorAll('[data-source-slot], [data-source-gap]').length,
     slotInert: el.querySelector('[data-axm-more="slot"]')?.hasAttribute('inert'),
     slotHidden: el.querySelector('[data-axm-more="slot"]')?.getAttribute('aria-hidden'),
@@ -34,12 +33,11 @@ test('the 2-bar Source Picker uses More inert parking, preserves member widths, 
   }))
   expect(hygiene).toEqual({
     tablist: 0,
-    headings: 0,
+    duplicatePicker: 0,
     preRegions: 0,
-    parkingPart: 'panel',
-    parkingHasPopover: true,
-    parkingInert: true,
-    parkingHidden: 'true',
+    panelPart: 'panel',
+    panelHasPopover: true,
+    panelInert: true,
     manualSlotOrGap: 0,
     slotInert: true,
     slotHidden: 'true',
@@ -52,6 +50,7 @@ test('the 2-bar Source Picker uses More inert parking, preserves member widths, 
   await expect(row).not.toHaveAttribute('data-axm-more-disclosing')
   const secondMember = explorer.locator('[data-tab-member]').nth(1)
   const beforeWidth = await secondMember.evaluate((el) => el.getBoundingClientRect().width)
+  const longMemberWidthInRow = await explorer.locator('[data-tab-member]').nth(2).evaluate((el) => el.getBoundingClientRect().width)
   await secondMember.locator('[data-file-link]').click()
   await expect(secondMember.locator('[data-file-link]')).toHaveAttribute('aria-current', 'true')
   const afterWidth = await secondMember.evaluate((el) => el.getBoundingClientRect().width)
@@ -72,7 +71,7 @@ test('the 2-bar Source Picker uses More inert parking, preserves member widths, 
       const open = el.querySelector<HTMLAnchorElement>('[data-tab-member][data-active] [data-source-open]')!
       return {
         fallbackDisplay: getComputedStyle(fallback).display,
-        inRow: open.closest('[data-source-parking]') === null,
+        inRow: open.closest('[data-source-panel]') === null,
         openHidden: open.hidden,
         overflow: document.documentElement.scrollWidth > innerWidth,
       }
@@ -80,20 +79,21 @@ test('the 2-bar Source Picker uses More inert parking, preserves member widths, 
     expect(state).toEqual({ fallbackDisplay: 'none', inRow: true, openHidden: false, overflow: false })
   }
 
-  // Narrow viewport (390px) parks overflowing files; More chooser lists all paths + native Open links.
+  // Narrow viewport (390px) moves overflowing files to the closed inert panel.
   await page.setViewportSize({ width: 390, height: 800 })
   await expect(row).toHaveAttribute('data-axm-more-disclosing')
-  expect(await parking.locator('[data-tab-member]').count()).toBeGreaterThanOrEqual(1)
-  const parkedDeclinesFocus = await explorer.evaluate((el) => {
+  expect(await panel.locator('[data-tab-member]').count()).toBeGreaterThanOrEqual(1)
+  await expect(panel).toHaveAttribute('inert', '')
+  const closedPanelDeclinesFocus = await explorer.evaluate((el) => {
     const copy = el.querySelector<HTMLElement>('[data-copy-code]')!
-    const parked = el.querySelector<HTMLElement>('[data-source-parking] [data-file-link]')!
+    const inPanel = el.querySelector<HTMLElement>('[data-source-panel] [data-file-link]')!
     copy.focus()
-    parked.focus()
+    inPanel.focus()
     return document.activeElement === copy
   })
-  expect(parkedDeclinesFocus).toBe(true)
+  expect(closedPanelDeclinesFocus).toBe(true)
 
-  // Tab walk from Copy skips inert parking cleanly while visiting visible links, inline Open, More, and pre.
+  // Tab walk from Copy skips closed inert panel cleanly while visiting visible links, inline Open, More, and pre.
   await explorer.locator('[data-copy-code]').focus()
   const tabKey = process.platform === 'darwin' && page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab'
   const stops: string[] = []
@@ -102,7 +102,7 @@ test('the 2-bar Source Picker uses More inert parking, preserves member widths, 
     const stop = await page.evaluate(() => {
       const a = document.activeElement
       if (!a) return 'null'
-      if (a.closest('[data-source-parking]')) return 'PARKED_LEAK'
+      if (a.closest('[data-source-panel]')) return 'PANEL_LEAK'
       if (a.matches('[data-file-link]')) return `link:${a.getAttribute('data-file-path')}`
       if (a.matches('[data-source-open]')) return 'open'
       if (a.matches('[data-source-more]')) return 'more'
@@ -112,23 +112,83 @@ test('the 2-bar Source Picker uses More inert parking, preserves member widths, 
     stops.push(stop)
     if (stop === 'pre') break
   }
-  expect(stops).not.toContain('PARKED_LEAK')
+  expect(stops).not.toContain('PANEL_LEAK')
   expect(stops).toContain('open')
   expect(stops).toContain('more')
   expect(stops.at(-1)).toBe('pre')
 
-  // Open picker at 200px, choose 80-char long file -> closes picker, reveals single-line parked fallback in header.
+  // Opening More at 390px removes inert, stretches items to full menu width, unwraps full paths, and stays inside viewport.
+  await explorer.locator('[data-source-more]').focus()
+  await page.keyboard.press('Enter')
+  await expect(panel).toBeVisible()
+  await expect(panel).not.toHaveAttribute('inert')
+  const panelAt390 = await panel.boundingBox()
+  expect(panelAt390).not.toBeNull()
+  expect(panelAt390!.x).toBeGreaterThanOrEqual(0)
+  expect(panelAt390!.x + panelAt390!.width).toBeLessThanOrEqual(390.5)
+  const panelMenuMetrics = await panel.evaluate((p) => {
+    const members = [...p.querySelectorAll<HTMLElement>('[data-tab-member]')]
+    const widths = members.map((m) => m.getBoundingClientRect().width)
+    return {
+      count: members.length,
+      minWidth: Math.min(...widths),
+      maxWidth: Math.max(...widths),
+      horizontalOverflow: p.scrollWidth - p.clientWidth,
+    }
+  })
+  expect(panelMenuMetrics.count).toBeGreaterThanOrEqual(1)
+  expect(panelMenuMetrics.maxWidth - panelMenuMetrics.minWidth).toBeLessThanOrEqual(1)
+  expect(panelMenuMetrics.horizontalOverflow).toBeLessThanOrEqual(1)
+
+  // Widening while panel is open closes the empty panel automatically, restores exact row widths, and continues focus from More into the row.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(row).not.toHaveAttribute('data-axm-more-disclosing')
+  await expect(panel).toBeHidden()
+  await expect(panel).toHaveAttribute('inert', '')
+  const restoredLongWidth = await explorer.locator('[data-tab-member]').nth(2).evaluate((el) => el.getBoundingClientRect().width)
+  expect(Math.abs(restoredLongWidth - longMemberWidthInRow)).toBeLessThan(0.5)
+  const focusedInRowAfterWiden = await explorer.evaluate((el) => {
+    const active = document.activeElement
+    return Boolean(active?.matches('[data-file-link]') && active.closest('[data-source-panel]') === null)
+  })
+  expect(focusedInRowAfterWiden).toBe(true)
+
+  // Open panel at 200px WITHOUT blurring the focused inline link first -> beforetoggle flushes admission,
+  // panel stays single-line mid-truncated without horizontal overflow, and choosing the 80-char long file reveals header fallback.
   await page.setViewportSize({ width: 200, height: 800 })
+  await expect(row).toHaveAttribute('data-axm-more-disclosing')
+  const rowWasScrolled = await row.evaluate((el) => el.scrollWidth > el.clientWidth)
   await explorer.locator('[data-source-more]').click()
-  const picker = explorer.locator('[data-file-picker]')
-  await expect(picker).toBeVisible()
-  const pickerAt200 = await picker.boundingBox()
-  expect(pickerAt200).not.toBeNull()
-  expect(pickerAt200!.x).toBeGreaterThanOrEqual(0)
-  expect(pickerAt200!.x + pickerAt200!.width).toBeLessThanOrEqual(200.5)
-  await expect(picker.locator('[data-picker-open]')).toHaveCount(3)
-  await picker.locator('[data-pick-file="2"]').click()
-  await expect(picker).toBeHidden()
+  await expect(panel).toBeVisible()
+  const panelAt200 = await panel.boundingBox()
+  expect(panelAt200).not.toBeNull()
+  const isFirefox = page.context().browser()?.browserType().name() === 'firefox'
+  // Known Gecko CSS Anchor Positioning bug: when an overflow-x: auto row's scrollLeft collapses from S -> 0
+  // inside beforetoggle, Firefox retains the stale +S horizontal offset on justify-self: anchor-center.
+  if (!isFirefox || !rowWasScrolled) {
+    expect(panelAt200!.x).toBeGreaterThanOrEqual(15)
+    expect(panelAt200!.x + panelAt200!.width).toBeLessThanOrEqual(200.5)
+  }
+  const panel200Overflow = await panel.evaluate(async (p) => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const rect = p.getBoundingClientRect()
+    const items = [...p.querySelectorAll<HTMLElement>('[data-file-link]')]
+    return {
+      x: rect.x,
+      right: rect.right,
+      scrollOverflow: p.scrollWidth - p.clientWidth,
+      maxItemHeight: Math.max(...items.map((el) => el.getBoundingClientRect().height)),
+    }
+  })
+  if (!isFirefox || !rowWasScrolled) {
+    expect(panel200Overflow.x).toBeGreaterThanOrEqual(15)
+    expect(panel200Overflow.right).toBeLessThanOrEqual(200.5)
+  }
+  expect(panel200Overflow.scrollOverflow).toBeLessThanOrEqual(1)
+  expect(panel200Overflow.maxItemHeight).toBeLessThanOrEqual(48)
+  await panel.locator(`[data-file-link][data-file-path="${longFile}"]`).click()
+  await expect(panel).toBeHidden()
+  await expect(panel).toHaveAttribute('inert', '')
   await expect(explorer.locator('[data-source-more]')).toBeFocused()
 
   const parkedHeader = await explorer.evaluate((el) => {
@@ -154,37 +214,45 @@ test('the 2-bar Source Picker uses More inert parking, preserves member widths, 
   await explorer.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await expect(explorer.locator('.source-explorer-parked-file')).toBeHidden()
 
-  // Widening keeps an open picker open even when More disappears; Escape returns focus to the active link.
+  // Choosing a fitting overflowed tab (package.json) at 390px promotes it into the row and focuses its link,
+  // even when another inline tab previously held focus (WebKit non-focusing mouse-click regression check).
   await page.setViewportSize({ width: 390, height: 800 })
+  await expect(row).toHaveAttribute('data-axm-more-disclosing')
+  const inlineBefore = row.locator('> [data-tab-member] [data-file-link]').first()
+  if (await inlineBefore.count()) await inlineBefore.focus()
   await explorer.locator('[data-source-more]').click()
-  await expect(picker).toBeVisible()
-  const pickerAt390 = await picker.boundingBox()
-  expect(pickerAt390).not.toBeNull()
-  expect(pickerAt390!.x).toBeGreaterThanOrEqual(0)
-  expect(pickerAt390!.x + pickerAt390!.width).toBeLessThanOrEqual(390.5)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(picker).toBeVisible()
-  await expect(row).not.toHaveAttribute('data-axm-more-disclosing')
-  await page.keyboard.press('Escape')
-  await expect(picker).toBeHidden()
-  await expect(explorer.locator('[data-file-link][aria-current="true"]')).toBeFocused()
+  await expect(panel).toBeVisible()
+  const overflowLink = panel.locator('[data-file-link][data-file-path="package.json"]')
+  if (await overflowLink.count()) {
+    await overflowLink.click()
+    await expect(panel).toBeHidden()
+    const chosenLink = explorer.locator('[data-file-link][data-file-path="package.json"]')
+    await expect(chosenLink).toHaveAttribute('aria-current', 'true')
+    expect(await chosenLink.evaluate((el) => el.closest('[data-source-panel]') === null)).toBe(true)
+    await expect(chosenLink).toBeFocused()
+  } else {
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+  }
 
-  // Tall chooser falls back within viewport block bounds so trailing files remain reachable.
+  // Short viewport (240px tall) falls back within viewport block bounds so trailing overflow members remain reachable.
   await page.setViewportSize({ width: 390, height: 240 })
   await row.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
-  await explorer.locator('[data-source-more]').click()
-  await expect(picker).toBeVisible()
-  const tallPickerBox = await picker.boundingBox()
-  expect(tallPickerBox).not.toBeNull()
-  expect(tallPickerBox!.y).toBeGreaterThanOrEqual(0)
-  expect(tallPickerBox!.y + tallPickerBox!.height).toBeLessThanOrEqual(240.5)
-  const lastChoice = picker.locator('[data-pick-file]').last()
-  await lastChoice.scrollIntoViewIfNeeded()
-  const lastChoiceBox = await lastChoice.boundingBox()
-  expect(lastChoiceBox).not.toBeNull()
-  expect(lastChoiceBox!.y + lastChoiceBox!.height).toBeLessThanOrEqual(240.5)
+  await explorer.locator('[data-source-more]').focus()
+  await page.keyboard.press('Enter')
+  await expect(panel).toBeVisible()
+  const tallPanelBox = await panel.boundingBox()
+  expect(tallPanelBox).not.toBeNull()
+  expect(tallPanelBox!.y).toBeGreaterThanOrEqual(0)
+  expect(tallPanelBox!.y + tallPanelBox!.height).toBeLessThanOrEqual(240.5)
+  const lastMember = panel.locator('[data-file-link]').last()
+  await lastMember.scrollIntoViewIfNeeded()
+  const lastMemberBox = await lastMember.boundingBox()
+  expect(lastMemberBox).not.toBeNull()
+  expect(lastMemberBox!.y + lastMemberBox!.height).toBeLessThanOrEqual(240.5)
   await page.keyboard.press('Escape')
-  await expect(picker).toBeHidden()
+  await expect(panel).toBeHidden()
+  await expect(explorer.locator('[data-source-more]')).toBeFocused()
   await page.setViewportSize({ width: 1280, height: 800 })
 
   // Scoped layout styles leave unrelated [data-axm], [data-axm-more], and [data-axm-mechanical] elements in guides alone.
@@ -227,10 +295,10 @@ test('live updates preserve or defer cleanly around open pickers, dispose on rep
   expect(await page.evaluate(() => (window as Window & { originalRow?: Element }).originalRow === document.querySelector('[data-source-row]'))).toBe(true)
   await expect(explorer.locator('[data-file-link]').nth(1)).toHaveAttribute('aria-current', 'true')
 
-  // Open More chooser popover defers an intervening live edit via the update banner.
+  // Open More panel popover defers an intervening live edit via the update banner.
   await page.setViewportSize({ width: 390, height: 800 })
   await explorer.locator('[data-source-more]').click()
-  await expect(explorer.locator('[data-file-picker]')).toBeVisible()
+  await expect(explorer.locator('[data-source-panel]')).toBeVisible()
   project.edit('documentation/onboarding/index.md', ['Original guide.', 'Offered guide.'])
   await expect(page.locator('#reader-update')).toBeVisible({ timeout: 15_000 })
   await page.locator('#reader-update button').click()

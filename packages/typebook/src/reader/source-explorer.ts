@@ -11,12 +11,10 @@ interface SourcePickerController {
 function mountSourcePicker(explorer: HTMLElement): SourcePickerController {
   const row = explorer.querySelector<HTMLElement>('[data-source-row]')!
   const trigger = row.querySelector<HTMLButtonElement>('[data-source-more]')!
-  const parking = row.querySelector<HTMLElement>('[data-source-parking]')!
+  const panel = row.querySelector<HTMLElement>('[data-source-panel]')!
   const members = [...row.querySelectorAll<HTMLElement>('[data-tab-member]')]
   const links = members.map((member) => member.querySelector<HTMLAnchorElement>('[data-file-link]')!)
   const inlineOpens = members.map((member) => member.querySelector<HTMLAnchorElement>('[data-source-open]')!)
-  const picker = explorer.querySelector<HTMLElement>('[data-file-picker]')!
-  const choices = [...picker.querySelectorAll<HTMLButtonElement>('[data-pick-file]')]
   const panels = [...explorer.querySelectorAll<HTMLElement>('[data-file-panel]')]
   const currentLink = explorer.querySelector<HTMLAnchorElement>('[data-current-file-link]')
   const currentName = explorer.querySelector<HTMLElement>('[data-current-file-name]')
@@ -30,13 +28,28 @@ function mountSourcePicker(explorer: HTMLElement): SourcePickerController {
 
   const marksFor = (index: number) => members.map((_, at) => at === index)
   const more: More = installMore(
-    { row, trigger, panel: parking, members },
+    { row, trigger, panel, members },
     marksFor(current),
   )
 
   function setTruncatablePath(target: HTMLElement, value: string): void {
     const cut = value.lastIndexOf('/')
-    if (cut < 0) {
+    const filename = cut < 0 ? value : value.slice(cut + 1)
+    let split = cut
+    if (filename.length > 14) {
+      const start = Math.max(1, filename.length - 14)
+      const end = Math.max(start, filename.length - 8)
+      let tailStart = filename.length - 11
+      for (let i = start; i <= end; i++) {
+        const ch = filename[i]
+        if (ch === '-' || ch === '_' || ch === '.') {
+          tailStart = i
+          break
+        }
+      }
+      split = value.length - (filename.length - tailStart)
+    }
+    if (split <= 0) {
       const fileSpan = page.createElement('span')
       fileSpan.className = 'tab-file'
       fileSpan.textContent = value
@@ -45,10 +58,10 @@ function mountSourcePicker(explorer: HTMLElement): SourcePickerController {
     }
     const dirSpan = page.createElement('span')
     dirSpan.className = 'tab-directory'
-    dirSpan.textContent = value.slice(0, cut)
+    dirSpan.textContent = value.slice(0, split)
     const fileSpan = page.createElement('span')
     fileSpan.className = 'tab-file'
-    fileSpan.textContent = value.slice(cut)
+    fileSpan.textContent = value.slice(split)
     target.replaceChildren(dirSpan, fileSpan)
   }
 
@@ -66,12 +79,7 @@ function mountSourcePicker(explorer: HTMLElement): SourcePickerController {
       else link.removeAttribute('aria-current')
     }
     for (const [at, open] of inlineOpens.entries()) open.hidden = at !== index
-    for (const [at, choice] of choices.entries()) {
-      if (at === index) choice.setAttribute('aria-current', 'true')
-      else choice.removeAttribute('aria-current')
-      choice.autofocus = at === index
-    }
-    for (const [at, panel] of panels.entries()) panel.hidden = at !== index
+    for (const [at, codePanel] of panels.entries()) codePanel.hidden = at !== index
     if (currentLink) {
       currentLink.href = activeLink.getAttribute('href') ?? '#'
       currentLink.title = `Open ${fullPath} in Files`
@@ -82,73 +90,56 @@ function mountSourcePicker(explorer: HTMLElement): SourcePickerController {
     if (copyLabel) copyLabel.textContent = 'Copy'
   }
 
-  function returnFocusFromPicker(preferredIndex?: number): void {
+  function continueFocusAfterPanel(preferredIndex: number): void {
     const active = page.activeElement
-    // WebKit can blur a clicked picker control to body; treat that as picker focus.
-    const inPicker = picker.contains(active) || active === trigger || active === page.body
-    if (!inPicker) return
+    // WebKit can blur a clicked popover control to body, or leave focus on a
+    // prior inline link on mouse clicks; only bail if focus moved outside the explorer.
+    if (active !== null && active !== page.body && !explorer.contains(active)) return
 
-    const targetIndex = preferredIndex ?? current
-    const targetMember = members[targetIndex]
-    const targetLink = links[targetIndex]
+    const targetMember = members[preferredIndex]
     const target =
-      preferredIndex !== undefined && targetMember?.parentNode === row
-        ? targetLink
+      targetMember?.parentNode === row
+        ? links[preferredIndex]
         : row.hasAttribute(disclosingAttribute)
           ? trigger
-          : members[current]?.parentNode === row
-            ? links[current]
-            : row
+          : row
     target?.focus({ preventScroll: true })
   }
 
-  function dismiss(preferredIndex?: number): void {
-    returnFocusFromPicker(preferredIndex)
-    if (picker.matches(':popover-open')) picker.hidePopover()
-  }
-
-  function choose(index: number, fromPicker = false): void {
+  function choose(index: number): void {
     if (index < 0 || index >= members.length) return
+    const fromPanel = members[index]!.parentNode === panel
     handoffAbort?.abort()
     reflect(index)
+
+    // Close the popover and release focus from any other inline member (e.g. macOS
+    // WebKit mouse clicks that do not move focus) before asking More to promote the
+    // chosen member; otherwise More's focus-retention rule pins the wrong member.
+    if (fromPanel) {
+      if (panel.matches(':popover-open')) panel.hidePopover()
+      const active = page.activeElement
+      if (active instanceof HTMLElement && active !== trigger && row.contains(active)) {
+        trigger.focus({ preventScroll: true })
+      }
+    }
     more.mark(marksFor(index))
 
-    if (!fromPicker) return
+    if (!fromPanel) return
     const wait = new AbortController()
     handoffAbort = wait
     more.whenDecided(() => {
       if (handoffAbort === wait) handoffAbort = undefined
-      dismiss(index)
+      continueFocusAfterPanel(index)
     }, wait.signal)
   }
 
-  // Intercept plain clicks on file links in the row; preserve modifier-clicks to Files.
+  // Intercept plain clicks on file links in the row or its popover panel; preserve modifier-clicks to Files.
   row.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('[data-file-link]') : null
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
     event.preventDefault()
     const index = links.indexOf(link)
-    if (index >= 0) choose(index, false)
-  }, { signal })
-
-  picker.addEventListener('click', (event) => {
-    const choice = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-pick-file]') : null
-    if (choice) {
-      choose(Number(choice.dataset.pickFile), true)
-      return
-    }
-    if (event.target instanceof Element && event.target.closest('[data-picker-close]')) {
-      handoffAbort?.abort()
-      dismiss()
-    }
-  }, { signal })
-
-  page.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && picker.matches(':popover-open') && !event.defaultPrevented) {
-      event.preventDefault()
-      handoffAbort?.abort()
-      dismiss()
-    }
+    if (index >= 0) choose(index)
   }, { signal })
 
   reflect(current)
@@ -157,7 +148,7 @@ function mountSourcePicker(explorer: HTMLElement): SourcePickerController {
     dispose() {
       handoffAbort?.abort()
       events.abort()
-      if (picker.matches(':popover-open')) picker.hidePopover()
+      if (panel.matches(':popover-open')) panel.hidePopover()
       more.dispose()
     },
   }
@@ -166,8 +157,7 @@ function mountSourcePicker(explorer: HTMLElement): SourcePickerController {
 /**
  * A source explorer's file row. Its published markup is a `<nav>` of native
  * Files links that works without JavaScript; while connected, `@design-axioms/layout/more`
- * places overflowing members behind an inert parking surface while `More` opens
- * a full-path chooser popover.
+ * moves overflowing members directly into its native popover panel behind `More`.
  */
 class SourceTabs extends HTMLElement {
   #controller: SourcePickerController | undefined

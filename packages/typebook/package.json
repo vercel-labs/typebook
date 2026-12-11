@@ -48,7 +48,7 @@
     "test:reinstall": "node --test integration/live-installed-dependencies.test.ts"
   },
   "dependencies": {
-    "@design-axioms/color": "0.1.0-alpha.2",
+    "@design-axioms/color": "0.1.0-alpha.3",
     "markdown-it": "14.3.2",
     "parse5": "7.3.0",
     "shiki": "4.1.0",
@@ -56,7 +56,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "@design-axioms/layout": "0.1.0-alpha.10",
+    "@design-axioms/layout": "0.1.0-alpha.11",
     "@playwright/test": "1.64.0",
     "@typebook/declaration-selection": "workspace:*",
     "@typebook/json": "workspace:*",
