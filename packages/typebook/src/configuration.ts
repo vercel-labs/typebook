@@ -346,42 +346,77 @@ function defaultSectionPrefixes(hrefPath: string): readonly string[] {
   return dir === '.' ? [] : [`${dir}/`]
 }
 
+export interface GithubTarget {
+  readonly repository: string
+  /** Optional prefix stripped when mapping into a submodule repository. */
+  readonly prefix?: string
+  /** Path relative to the resolved repository root. */
+  readonly path: string
+}
+
 /**
- * Resolves the GitHub `owner/name` repository for `file` (and optionally an API
- * `moduleName`), checking explicit `entry.githubRepository` / longest prefix in
- * `githubRepositories`, and falling back to site-wide `githubRepository`.
+ * Resolves the GitHub `owner/name` repository and repository-relative path for
+ * `file` (and optionally an API `moduleName`), checking explicit
+ * `entry.githubRepository` / longest prefix in `githubRepositories`, and
+ * falling back to site-wide `githubRepository`.
  */
-export function resolveGithubRepository(
+export function resolveGithubTarget(
   configuration: Pick<DocumentationConfiguration, 'entries' | 'githubRepository' | 'githubRepositories'>,
   file: string,
   moduleName?: string,
-): string | undefined {
+): GithubTarget | undefined {
   const normalized = file.replace(/^\/+/, '').replace(/\/+$/, '')
   let bestScore = -1
   let bestRepo: string | undefined
+  let bestPrefix: string | undefined
   for (const [prefix, repo] of Object.entries(configuration.githubRepositories)) {
     if ((normalized === prefix || normalized.startsWith(`${prefix}/`)) && prefix.length > bestScore) {
       bestScore = prefix.length
       bestRepo = repo
+      bestPrefix = prefix
     }
   }
   for (const entry of configuration.entries) {
     if (!entry.githubRepository) continue
     if (normalized === entry.file) {
-      return entry.githubRepository
+      return {
+        repository: entry.githubRepository,
+        ...(bestPrefix && bestRepo === entry.githubRepository ? { prefix: bestPrefix } : {}),
+        path: bestPrefix && bestRepo === entry.githubRepository ? stripPrefix(normalized, bestPrefix) : normalized,
+      }
     }
     const dir = path.dirname(entry.file)
     if (dir !== '.' && (normalized === dir || normalized.startsWith(`${dir}/`)) && dir.length > bestScore) {
       bestScore = dir.length
       bestRepo = entry.githubRepository
+      bestPrefix = undefined
     }
   }
-  if (bestRepo !== undefined) return bestRepo
+  if (bestRepo !== undefined) {
+    return {
+      repository: bestRepo,
+      ...(bestPrefix ? { prefix: bestPrefix } : {}),
+      path: bestPrefix ? stripPrefix(normalized, bestPrefix) : normalized,
+    }
+  }
   if (moduleName !== undefined) {
     const byModule = configuration.entries.find((entry) => entry.module === moduleName)?.githubRepository
-    if (byModule !== undefined) return byModule
+    if (byModule !== undefined) return { repository: byModule, path: normalized }
   }
-  return configuration.githubRepository
+  return configuration.githubRepository ? { repository: configuration.githubRepository, path: normalized } : undefined
+}
+
+function stripPrefix(file: string, prefix: string): string {
+  if (file === prefix) return ''
+  return file.startsWith(`${prefix}/`) ? file.slice(prefix.length + 1) : file
+}
+
+export function resolveGithubRepository(
+  configuration: Pick<DocumentationConfiguration, 'entries' | 'githubRepository' | 'githubRepositories'>,
+  file: string,
+  moduleName?: string,
+): string | undefined {
+  return resolveGithubTarget(configuration, file, moduleName)?.repository
 }
 
 const reservedPassthroughTargets = new Set(['_reader', '_media', '_capture'])

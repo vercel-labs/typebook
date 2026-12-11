@@ -1,6 +1,7 @@
 import { leadingImportLines } from './import-lines.ts'
 import { selectDeclaration } from '@typebook/declaration-selection'
 import { requireSelection, selectionKey } from './declaration-selection.ts'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path/posix'
 import { getJSDocCommentsAndTags, type Node } from 'typescript/ast'
@@ -14,7 +15,7 @@ import { imageSize } from './image-size.ts'
 import { AnswerCache, Reads, unremembered, type Answer } from './answers.ts'
 import { publishedBy, type ApiCatalog, type ApiDeclaration, type ApiIndex, type CatalogModule } from './api-index.ts'
 import type { CompilerState, NativeCompiler } from './compiler.ts'
-import { matchSection, readText, resolveGithubRepository, type DocumentationConfiguration } from './configuration.ts'
+import { matchSection, readText, resolveGithubTarget, type DocumentationConfiguration } from './configuration.ts'
 import { addressedRows, callables, declarationAt, definitionAt, definitions } from './declarations.ts'
 import { isPackageSource, sourceLabel } from './declaration-source.ts'
 import { hasExpansion } from './expansion.ts'
@@ -83,6 +84,12 @@ export interface PageOutput {
   /** Resolved module route, `null` to suppress a site default, or `undefined` to inherit it. */
   readonly environmentControl?: string | null | undefined
   readonly title: string
+  /** Optional complete `<title>` override. */
+  readonly documentTitle?: string | undefined
+  /** Optional `<meta name="description">` value. */
+  readonly description?: string | undefined
+  /** Optional `<link rel="canonical">` URL. */
+  readonly canonical?: string | undefined
   readonly main: string
   readonly navigation: string
   readonly outline: string
@@ -276,7 +283,15 @@ export class DocumentationSite extends QuerySite {
       environmentControl,
       ...(isolatedRoutes.length ? { isolatedRoutes } : {}),
       branding: { name, logo, favicon },
-      parts: { title: output.title, main: raw(output.main), navigation: raw(output.navigation), outline: raw(output.outline) },
+      parts: {
+        title: output.title,
+        documentTitle: output.documentTitle,
+        description: output.description,
+        canonical: output.canonical,
+        main: raw(output.main),
+        navigation: raw(output.navigation),
+        outline: raw(output.outline),
+      },
       context: JSON.stringify({ page: url, visible: page.fingerprint, inspection }),
       fixedSources: this.fixedSources,
     })
@@ -347,10 +362,12 @@ export class DocumentationSite extends QuerySite {
       this.caches.guides.read('', reads),
     ])
     const githubSource = (file: string, line: number): string | undefined => {
-      if (isPackageSource(file) || !this.revision) return undefined
-      const repository = resolveGithubRepository(configuration, file, module.name)
-      if (!repository) return undefined
-      return `https://github.com/${repository}/blob/${this.revision}/${file.split('/').map(encodeURIComponent).join('/')}#L${line}`
+      if (isPackageSource(file)) return undefined
+      const target = resolveGithubTarget(configuration, file, module.name)
+      if (!target) return undefined
+      const location = this.#githubLocation(target, file)
+      if (!location) return undefined
+      return `https://github.com/${location.repository}/blob/${location.revision}/${location.path.split('/').map(encodeURIComponent).join('/')}#L${line}`
     }
     const view = async (name: string, anchor: string | undefined): Promise<DefinitionView> => {
       const model = await this.caches.declaration.read(name, reads)
@@ -365,7 +382,7 @@ export class DocumentationSite extends QuerySite {
       const sourcePages = new Set(signatureFiles.filter((_, position) => published[position]))
       const contexts = new Map<string, LinkContext>()
       const linksIn = (file: string) => {
-        const known = contexts.get(file) ?? this.#linkContext(url, file, index, guides, homes, reads)
+        const known = contexts.get(file) ?? this.#linkContext(url, file, index, guides, homes, configuration, reads)
         contexts.set(file, known)
         return known
       }
@@ -404,7 +421,8 @@ export class DocumentationSite extends QuerySite {
 
   /** A module's prose and its authored groups as rows, every row leading to its entry's home. */
   async #modulePage(url: string, module: CatalogModule, index: ApiCatalog, reads: Reads) {
-    const [guides, categories, homes, graph] = await Promise.all([
+    const [configuration, guides, categories, homes, graph] = await Promise.all([
+      this.caches.configuration.read('', reads),
       this.caches.guides.read('', reads),
       this.caches.categories.read('', reads),
       this.caches.homes.read('', reads),
@@ -415,7 +433,7 @@ export class DocumentationSite extends QuerySite {
     const showsSupporting = isPackageIndex(module)
     const prose = async (markdown: string, origin: SummaryOrigin) =>
       renderMarkdown(markdown, {
-        ...this.#linkContext(url, origin.file, index, guides, homes, reads),
+        ...this.#linkContext(url, origin.file, index, guides, homes, configuration, reads),
         module: module.name,
         jsdocBindings: await this.#summaryLinks(markdown, origin, reads),
       }).html
@@ -465,12 +483,13 @@ export class DocumentationSite extends QuerySite {
 
   /** Authored Markdown as `page` renders it: links resolved relative to that page. */
   async renderProse(page: string, file: string, markdown: string, reads: Reads, module?: string, bindings?: JSDocBindings): Promise<string> {
-    const [index, guides, homes] = await Promise.all([
+    const [configuration, index, guides, homes] = await Promise.all([
+      this.caches.configuration.read('', reads),
       this.caches.catalog.read('', reads),
       this.caches.guides.read('', reads),
       this.caches.homes.read('', reads),
     ])
-    const context = this.#linkContext(page, file, index, guides, homes, reads)
+    const context = this.#linkContext(page, file, index, guides, homes, configuration, reads)
     return renderMarkdown(markdown, { ...context, ...(module && { module }), jsdocBindings: bindings }).html
   }
 
@@ -529,14 +548,62 @@ export class DocumentationSite extends QuerySite {
     }
   }
 
+  readonly #submoduleRevisions = new Map<string, string | undefined>()
+
+  /**
+   * Resolves the Git revision and repository-relative path for a mapped
+   * `githubRepositories` prefix. Only strips the prefix when `<root>/<prefix>`
+   * is an independent Git checkout (e.g. a submodule); monorepo subdirectories
+   * inside the same Git repo keep their full path and the root revision.
+   */
+  #githubLocation(
+    target: { readonly repository: string; readonly prefix?: string; readonly path: string },
+    fullFile: string,
+  ): { readonly repository: string; readonly revision: string; readonly path: string } | undefined {
+    if (target.prefix) {
+      let subRevision: string | undefined
+      if (this.#submoduleRevisions.has(target.prefix)) {
+        subRevision = this.#submoduleRevisions.get(target.prefix)
+      } else {
+        const subDir = path.join(this.tree.root, target.prefix)
+        try {
+          const topLevel = execFileSync('git', ['-C', subDir, 'rev-parse', '--show-toplevel'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+          }).trim()
+          const rootTopLevel = execFileSync('git', ['-C', this.tree.root, 'rev-parse', '--show-toplevel'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+          }).trim()
+          if (topLevel && topLevel !== rootTopLevel) {
+            subRevision = execFileSync('git', ['-C', subDir, 'rev-parse', 'HEAD'], {
+              encoding: 'utf8',
+              stdio: ['ignore', 'pipe', 'ignore'],
+            }).trim() || undefined
+          }
+        } catch {
+          subRevision = undefined
+        }
+        this.#submoduleRevisions.set(target.prefix, subRevision)
+      }
+      if (subRevision) {
+        return { repository: target.repository, revision: subRevision, path: target.path }
+      }
+    }
+    if (!this.revision) return undefined
+    return { repository: target.repository, revision: this.revision, path: fullFile.replace(/^\/+/, '').replace(/\/+$/, '') }
+  }
+
   /** A file or directory on GitHub at the sources' revision, when the project names its repository and the revision is known. */
   async #github(kind: 'blob' | 'tree', file: string, reads: Reads, options?: { readonly module?: string; readonly line?: number }): Promise<string | undefined> {
-    if (!this.revision) return undefined
     const configuration = await this.caches.configuration.read('', reads)
-    const repository = resolveGithubRepository(configuration, file, options?.module)
-    if (!repository) return undefined
+    const target = resolveGithubTarget(configuration, file, options?.module)
+    if (!target) return undefined
+    const location = this.#githubLocation(target, file)
+    if (!location) return undefined
     const suffix = options?.line === undefined ? '' : `#L${options.line}`
-    return `https://github.com/${repository}/${kind}/${this.revision}/${file.split('/').map(encodeURIComponent).join('/')}${suffix}`
+    const encodedPath = location.path ? `/${location.path.split('/').map(encodeURIComponent).join('/')}` : ''
+    return `https://github.com/${location.repository}/${kind}/${location.revision}${encodedPath}${suffix}`
   }
 
   /** The published files, and which tests are views of their sources. */
@@ -603,7 +670,7 @@ export class DocumentationSite extends QuerySite {
     const onboarding = configuration.onboarding
     const chapter = onboarding && !path.relative(onboarding.root, file).startsWith('..')
     const context: LinkContext = {
-      ...this.#linkContext(page, file, index, guides, homes, reads),
+      ...this.#linkContext(page, file, index, guides, homes, configuration, reads),
       ...(chapter ? { media: chapterMedia(this.tree, reads, onboarding, this.captures, page) } : {}),
       imports,
     }
@@ -796,14 +863,26 @@ export class DocumentationSite extends QuerySite {
     index: ApiCatalog,
     guides: GuideCatalog,
     homes: DeclarationHomes,
+    configuration: DocumentationConfiguration,
     reads: Reads,
   ): LinkContext {
+    const publishedUrls = new Set<string>([
+      ...Object.values(guides.pages),
+      ...guides.onboarding.map((chapter) => chapter.url),
+      ...index.modules.map((module) => module.url),
+      ...Object.keys(homes.pages),
+      pagePaths.home,
+      pagePaths.search,
+      pagePaths.files,
+    ])
     return {
       page,
       file,
       index,
       homes,
       guides: guides.pages,
+      publishedUrls,
+      passthroughPrefixes: configuration.passthrough.map((entry) => entry.to),
       highlighter: this.highlighter,
       // A link leads to a file the project publishes; any other is reported, and never read.
       exists: (target) => {
@@ -944,7 +1023,7 @@ function authoredPageOptions(
   file: string,
   url: string,
   fallbackSection: Section,
-): Pick<PageOutput, 'section' | 'layout' | 'scripts' | 'stylesheets' | 'environmentControl'> {
+): Pick<PageOutput, 'section' | 'layout' | 'scripts' | 'stylesheets' | 'environmentControl' | 'documentTitle' | 'description' | 'canonical'> {
   const dir = path.dirname(file)
   const passthroughPrefixes = configuration.passthrough.map((entry) => entry.to)
   const layout = frontmatterLayout(authored, file)
@@ -961,12 +1040,18 @@ function authoredPageOptions(
     typeof rawEnvironment === 'string'
       ? resolveAssetRoute(rawEnvironment, dir, passthroughPrefixes, `${file}: front matter environmentControl`)
       : rawEnvironment
+  const documentTitle = frontmatterString(authored, 'documentTitle')?.trim() || undefined
+  const description = frontmatterString(authored, 'description')?.trim() || undefined
+  const canonical = frontmatterString(authored, 'canonical')?.trim() || undefined
   return {
     section,
     layout,
     ...(scripts.length ? { scripts } : {}),
     ...(stylesheets.length ? { stylesheets } : {}),
     ...(environmentControl !== undefined ? { environmentControl } : {}),
+    ...(documentTitle !== undefined ? { documentTitle } : {}),
+    ...(description !== undefined ? { description } : {}),
+    ...(canonical !== undefined ? { canonical } : {}),
   }
 }
 /**

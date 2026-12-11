@@ -81,9 +81,9 @@ export function isRecognizedSource(file: string): boolean {
  * not withdraw tracked files. Undefined outside a Git work tree.
  */
 function repositoryFiles(root: string): readonly string[] | undefined {
-  let listed: string
+  let tracked: string
   try {
-    listed = execFileSync('git', ['-C', root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', '.'], {
+    tracked = execFileSync('git', ['-C', root, 'ls-files', '--cached', '--recurse-submodules', '-z', '--', '.'], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -91,7 +91,17 @@ function repositoryFiles(root: string): readonly string[] | undefined {
   } catch {
     return undefined
   }
-  return [...new Set(listed.split('\0').filter(Boolean))].sort()
+  let untracked = ''
+  try {
+    untracked = execFileSync('git', ['-C', root, 'ls-files', '--others', '--exclude-standard', '-z', '--', '.'], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+  } catch {
+    // Untracked listing is best-effort once tracked listing succeeded.
+  }
+  return [...new Set([...tracked.split('\0'), ...untracked.split('\0')].filter(Boolean))].sort()
 }
 
 /**

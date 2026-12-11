@@ -31,6 +31,23 @@ test('source references preserve mixed inline labels beside the icon', () => {
   assert.match(result, />ordinary link<\/a>/)
 })
 
+test('raw HTML links to published permalinks and passthrough routes resolve as site links', () => {
+  const ctx: LinkContext = {
+    ...context,
+    page: 'why/index.html',
+    file: '.assembled/pages/why.md',
+    publishedUrls: new Set(['manifesto/index.html', 'layout/index.html']),
+    passthroughPrefixes: ['layout/playground'],
+  }
+  const result = renderMarkdown(
+    '<a href="../manifesto/index.html">Manifesto</a> <a href="../layout/playground/index.html#demo">Playground</a> <a href="../missing.html">Missing</a>',
+    ctx,
+  ).html
+  assert.match(result, /href="\.\.\/manifesto\/index\.html" data-destination="site"/)
+  assert.match(result, /href="\.\.\/layout\/playground\/index\.html#demo" data-destination="site"/)
+  assert.match(result, /href="\.\.\/missing\.html" data-destination="unresolved"/)
+})
+
 test('source-backed JSON selections stay linked and reject missing or ambiguous fields', () => {
   const ctx = { ...context, source: () => '{"name":"testing-guidance","scripts":{"test":"node --test"},"exports":"./plugin.ts"}' }
   const result = renderMarkdown('```json source=examples/package.json pick=name,exports\n```', ctx).html

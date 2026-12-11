@@ -86,8 +86,11 @@ export async function buildSiteFrom(reader: Reader, out: string): Promise<BuildR
   const { tree, site } = reader
   out = path.resolve(out)
   await checkOutput(out, tree.root)
-  const partial = `${out}.partial-${process.pid}`
-  const previous = `${out}.previous-${process.pid}`
+  // Stage beside `out` with a leading dot so `isPublishablePath` excludes the
+  // staging directory from Git's untracked inventory during `Attempt.lookAgain()`.
+  const stagingBase = path.join(path.dirname(out), `.${path.basename(out)}`)
+  const partial = `${stagingBase}.partial-${process.pid}`
+  const previous = `${stagingBase}.previous-${process.pid}`
   const place = {
     root: path.relative(out, tree.root) || '.',
     settings: {
@@ -460,7 +463,7 @@ export function links(route: string, text: string): readonly string[] {
   } else {
     values = [
       ...[...text.matchAll(/\s(?:href|src|poster|data-environment-control)="([^"]*)"/g)].map((match) => match[1]!),
-      ...[...text.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((match) => match[1]!),
+      ...[...extractCssBlocks(text).flatMap((css) => [...css.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((match) => match[1]!))],
       ...[...text.matchAll(/["'`]([^"'`\s]*_(?:capture|media)\/[^"'`\s]+)["'`]/g)].map((match) => match[1]!),
     ]
   }
@@ -475,6 +478,14 @@ export function links(route: string, text: string): readonly string[] {
     targets.add(target)
   }
   return [...targets]
+}
+
+/** Extracts CSS text from `<style>` elements and `style="..."` attributes in HTML. */
+function extractCssBlocks(html: string): readonly string[] {
+  const blocks: string[] = []
+  for (const match of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) blocks.push(match[1]!)
+  for (const match of html.matchAll(/\sstyle="([^"]*)"/gi)) blocks.push(match[1]!)
+  return blocks
 }
 
 /** Strips `//` and `/* *\/` comments from JS source while keeping string literals intact. */

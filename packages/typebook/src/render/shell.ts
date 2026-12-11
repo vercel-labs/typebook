@@ -20,6 +20,12 @@ export interface Branding {
 /** The parts of a page that a live update replaces together. */
 export interface PageParts {
   readonly title: string
+  /** Optional complete `<title>` override (replaces the default `${title} | ${branding.name}`). */
+  readonly documentTitle?: string | undefined
+  /** Optional `<meta name="description">` value. */
+  readonly description?: string | undefined
+  /** Optional `<link rel="canonical">` URL. */
+  readonly canonical?: string | undefined
   readonly main: Markup
   readonly navigation: Markup
   readonly outline: Markup
@@ -59,13 +65,17 @@ export function renderShell(input: ShellInput): string {
   const declaredScripts = extraScripts.map((target) => html`\n<script type="module" src="${link(target)}"></script>`)
   const favicon = branding.favicon ? html`<link rel="icon" href="${link(pagePaths.media(branding.favicon))}" type="image/svg+xml">` : ''
 
+  const documentTitle = parts.documentTitle ?? `${parts.title} | ${branding.name}`
+  const metaDescription = parts.description ? html`\n<meta name="description" content="${parts.description}">` : ''
+  const canonicalLink = parts.canonical ? html`\n<link rel="canonical" href="${parts.canonical}">` : ''
+
   if (layout === 'chromeless') {
     return `<!doctype html>
 ${html`<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${parts.title} | ${branding.name}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">${metaDescription}${canonicalLink}
+<title>${documentTitle}</title>
 ${favicon}${declaredStylesheets}${declaredScripts}
 </head>
 <body>
@@ -99,8 +109,8 @@ ${favicon}${declaredStylesheets}${declaredScripts}
       : ''
   const head = html`<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${parts.title} | ${branding.name}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">${metaDescription}${canonicalLink}
+<title>${documentTitle}</title>
 ${favicon}
 <meta name="reader-context" content="${input.context}">${raw(input.fixedSources ? '\n<meta name="reader-sources" content="fixed">' : '')}${isolatedMeta}
 <script>${raw(themeBootstrap)}</script>

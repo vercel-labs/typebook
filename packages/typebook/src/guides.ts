@@ -57,6 +57,9 @@ export interface LinkContext {
   /** A module's own prose names its exports without the module prefix. */
   readonly module?: string
   readonly guides: Readonly<Record<string, string>>
+  /** Published site routes (guide permalinks, passthrough prefixes) recognized by relative HTML/Markdown links. */
+  readonly publishedUrls?: ReadonlySet<string>
+  readonly passthroughPrefixes?: readonly string[]
   readonly exists: (file: string) => boolean
   /** An image file's intrinsic size, so its space is reserved before it loads. */
   readonly imageSize?: (file: string) => { readonly width: number; readonly height: number } | undefined
@@ -211,7 +214,31 @@ export function resolveLink(href: string, context: LinkContext): Destination {
   if (isMediaFile(file)) return { kind: 'media', file, url: relativeUrl(context.page, withFragment(`_media/${file}`)) }
   if (context.exists(file))
     return { kind: 'source', file, url: relativeUrl(context.page, withFragment(pagePaths.sourceFile(file))) }
+  // Also recognize relative site URLs pointing to published guide permalinks or passthrough routes.
+  const resolvedRoute = resolveRelativeSiteRoute(context.page, target)
+  if (resolvedRoute !== undefined) {
+    if (context.publishedUrls?.has(resolvedRoute)) {
+      return { kind: 'site', url: relativeUrl(context.page, withFragment(resolvedRoute)) }
+    }
+    if (
+      context.passthroughPrefixes?.some(
+        (prefix) => resolvedRoute === prefix || resolvedRoute.startsWith(`${prefix}/`),
+      )
+    ) {
+      return { kind: 'site', url: relativeUrl(context.page, withFragment(resolvedRoute)) }
+    }
+  }
   return { kind: 'unresolved', url: href }
+}
+
+function resolveRelativeSiteRoute(page: string, target: string): string | undefined {
+  if (!target) return undefined
+  const base = new URL(page, 'http://site/')
+  const resolved = new URL(target, base)
+  if (resolved.origin !== base.origin) return undefined
+  let route = decodeURIComponent(resolved.pathname).replace(/^\/+/, '')
+  if (route === '' || route.endsWith('/')) route += 'index.html'
+  return route
 }
 
 /**
