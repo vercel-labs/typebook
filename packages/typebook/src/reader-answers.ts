@@ -8,6 +8,8 @@ import {
 } from './reader-protocol.ts'
 import { Reads } from './answers.ts'
 import { escapeHtml } from './html.ts'
+import type { InspectionLookup } from './inspection-manifest.ts'
+import type { QuerySite } from './query-site.ts'
 import type { DocumentationSite } from './site.ts'
 import type { SourceTree } from './sources.ts'
 
@@ -24,18 +26,24 @@ export interface QueryAnswer {
   readonly value: unknown
 }
 
+export interface QueryOptions {
+  /** Precomputed build-time page visibility and offered offsets for fixed-source hosting. */
+  readonly inspectionManifest?: InspectionLookup | undefined
+}
+
 export function queryRoute(route: string): QueryRoute | undefined {
   const name = route.startsWith('_reader/') ? route.slice('_reader/'.length) : undefined
   return name === 'inspection' || name === 'expansion' || name === 'update' ? name : undefined
 }
 
 export async function answerQuery(
-  site: DocumentationSite,
+  site: QuerySite | DocumentationSite,
   tree: SourceTree,
   route: QueryRoute,
   url: URL,
   method: string,
   body: () => Promise<string>,
+  options: QueryOptions = {},
 ): Promise<QueryAnswer> {
   if (route === 'update') {
     if (method !== 'POST') return { status: 405, value: { status: 'method' } }
@@ -46,7 +54,11 @@ export async function answerQuery(
       if (error instanceof ProtocolError || error instanceof SyntaxError) return { status: 400, value: { status: 'invalid', reason: error.message } }
       throw error
     }
-    return { status: 200, value: await prepare(site, tree, update) }
+    if ('page' in site) return { status: 200, value: await prepare(site, tree, update) }
+    const entry = options.inspectionManifest?.page(update.page)
+    if (!entry) return { status: 200, value: { status: 'missing' } }
+    if (entry.visible === update.visible && entry.inspection === update.inspection) return { status: 200, value: { status: 'current' } }
+    return { status: 409, value: { status: 'superseded' } }
   }
   if (method !== 'GET' && method !== 'HEAD') return { status: 405, value: { status: 'method' } }
   if (route === 'expansion') {
@@ -75,13 +87,22 @@ export async function answerQuery(
   if (!(await site.isInspectable(file, new Reads()))) return { status: 404, value: { status: 'missing' } }
   for (;;) {
     const revision = tree.revision
-    // Offsets belong to the page they were rendered in; a changed page has other offsets. An
-    // address the site does not publish now is not a page shown in this state, and is neither
-    // rendered nor remembered.
-    const shown = await site.publishedPage(page)
-    if (!shown || shown.fingerprint !== visible) return { status: 409, value: { status: 'superseded' } }
-    // Only a name the page offers, in the file it names, is asked about.
-    if (shown.value?.kind !== 'page' || !offers(shown.value.main, file, at)) return { status: 404, value: { status: 'missing' } }
+    // Offsets belong to the page they were rendered in; a changed page has other offsets. On
+    // fixed-source deployments, the build-time inspection manifest validates visibility and
+    // offered offsets in O(1) without re-rendering the page. Live dev/serve falls back to
+    // `site.publishedPage(page)`.
+    if (options.inspectionManifest) {
+      const entry = options.inspectionManifest.page(page)
+      if (!entry || entry.visible !== visible) return { status: 409, value: { status: 'superseded' } }
+      if (!options.inspectionManifest.offers(page, file, at)) return { status: 404, value: { status: 'missing' } }
+    } else if ('publishedPage' in site) {
+      const shown = await site.publishedPage(page)
+      if (!shown || shown.fingerprint !== visible) return { status: 409, value: { status: 'superseded' } }
+      // Only a name the page offers, in the file it names, is asked about.
+      if (shown.value?.kind !== 'page' || !offers(shown.value.main, file, at)) return { status: 404, value: { status: 'missing' } }
+    } else {
+      return { status: 409, value: { status: 'superseded' } }
+    }
     // The identity a reader holds an inspection by is its project's freshness: a dependency repaired in place is another inspection.
     const identity = await site.sourceFreshness(file)
     // The levels as far as the one asked, and no further: level 0 when a reader selects the

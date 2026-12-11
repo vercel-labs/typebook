@@ -1,4 +1,5 @@
-import { bundledLanguages, type LanguageRegistration } from 'shiki'
+import type { LanguageRegistration } from 'shiki/core'
+import markdownLang from 'shiki/langs/markdown.mjs'
 
 /** File lists and conventional tree output share the reader's code themes. */
 export const treeLanguage: LanguageRegistration = {
@@ -15,8 +16,8 @@ export const treeLanguage: LanguageRegistration = {
 }
 
 /** Teach Markdown's fenced-code grammar about the format shown in our guides. */
-export async function markdownWithTree(): Promise<LanguageRegistration> {
-  const { default: [markdown] } = await bundledLanguages.markdown()
+export function markdownWithTree(): LanguageRegistration {
+  const [markdown] = markdownLang
   if (!markdown) throw new Error('The Markdown grammar is missing')
   const grammar = structuredClone(markdown)
   grammar.embeddedLangs = [...(grammar.embeddedLangs ?? []), 'tree']

@@ -1,10 +1,10 @@
 import { importFoldState, initializeImportFolds } from './import-folds.ts'
-import { parseUpdateAnswer, revisionStreamRenewalMs, revisionStreamRetryMs, type PreparedPage, type ReaderContext, type UpdateAnswer, type UpdateRequest } from '../reader-protocol.ts'
+import { parseUpdateAnswer, revisionStreamRenewalMs, revisionStreamRetryMs, type PreparedPage, type UpdateAnswer, type UpdateRequest } from '../reader-protocol.ts'
 import { adoptContext, endpoint, readerContext } from './context.ts'
 import type { HarnessDeclaration } from './declaration.ts'
+import { recordEntry, restoreEntry } from './entry-restoration.ts'
 import { focusKey, restoreFocus } from './focus.ts'
-import { openInspection, reopenInspection } from './inspection.ts'
-import { entryRestoration, withEntry, type ReaderEntry } from './navigation-entry.ts'
+import { currentOpenInspection, reopenOpenInspection } from './inspection-bridge.ts'
 import { readingAnchor, restoreReadingAnchor } from './reading-position.ts'
 
 /** The reader answered, but the update could not be used; the page says so. */
@@ -57,50 +57,6 @@ export function startLiveUpdates(): void {
     connect()
   })
   document.addEventListener('reader-superseded', () => void prepare({ offerOnly: true }))
-}
-
-/**
- * Records the reader's place in this navigation entry as they leave. When the
- * back/forward cache keeps the page, nothing more is needed; when returning
- * builds a new document, `restoreEntry` uses this record.
- */
-function recordEntry(): void {
-  const context = readerContext()
-  const main = document.querySelector<HTMLElement>('[data-reader-part="main"]')
-  if (!context || !main) return
-  const entry: ReaderEntry = {
-    context,
-    declarations: declarations().map((declaration) => declaration.state),
-    anchor: readingAnchor(main),
-    focus: focusKey(),
-    inspection: openInspection(),
-  }
-  try {
-    history.replaceState(withEntry(history.state, entry), '')
-  } catch (error) {
-    console.warn('The reading position could not be recorded for this page', error)
-  }
-}
-
-/**
- * A new document for an entry the reader is returning to: the page is current,
- * so each definition asks the current sources for the level the reader had
- * reached, through the same expansion path a press of + uses. Then the reading
- * block and focus return. Nothing rendered earlier is reused.
- */
-async function restoreEntry(context: ReaderContext): Promise<void> {
-  const present = new Map(declarations().map((declaration) => [declaration.name, declaration]))
-  const restoration = entryRestoration(history.state, context, new Set(present.keys()))
-  if (!restoration) return
-  // The browser restores scroll for a rebuilt entry when loading completes; the
-  // reading block is placed after that, and after levels change the layout.
-  if (document.readyState !== 'complete') await new Promise((resolve) => addEventListener('load', resolve, { once: true }))
-  await Promise.all(restoration.levels.map((state) => present.get(state.name)?.expandTo(state.level)))
-  // The inspection is asked again, so it shows the current sources; the reading block is placed after it opens.
-  await reopenInspection(restoration.inspection)
-  const main = document.querySelector<HTMLElement>('[data-reader-part="main"]')
-  if (main) restoreReadingAnchor(main, restoration.anchor)
-  restoreFocus(restoration.focus)
 }
 
 function connect(): void {
@@ -258,7 +214,9 @@ async function request(): Promise<UpdateAnswer | Failed | undefined> {
 }
 
 function expandedDeclarations(): UpdateRequest['declarations'] {
-  return declarations().map((declaration) => declaration.state).filter(({ level }) => level > 0)
+  return declarations().flatMap((declaration) =>
+    typeof declaration.state?.level === 'number' && declaration.state.level > 0 ? [declaration.state] : [],
+  )
 }
 
 function declarations(): HarnessDeclaration[] {
@@ -284,7 +242,7 @@ function apply(prepared: PreparedPage): void {
   const folds = importFoldState()
   const anchor = readingAnchor(main)
   const focused = focusKey()
-  const inspection = openInspection()
+  const inspection = currentOpenInspection()
   const replace = (part: string, markup: string) => {
     const element = document.querySelector(`[data-reader-part="${part}"]`)
     if (element && element.innerHTML !== markup) element.innerHTML = markup
@@ -297,7 +255,7 @@ function apply(prepared: PreparedPage): void {
   document.title = document.title.replace(/^.*?( \| [^|]*)$/, `${prepared.title}$1`)
   for (const declaration of declarations()) {
     const state = prepared.declarations.find((candidate) => candidate.name === declaration.name)
-    if (state) declaration.restore(state.level, state.view)
+    if (state && typeof declaration.restore === 'function') declaration.restore(state.level, state.view)
   }
   adoptContext({ page: prepared.page, visible: prepared.visible, inspection: prepared.inspection })
   initializeImportFolds(folds)
@@ -307,7 +265,7 @@ function apply(prepared: PreparedPage): void {
   document.dispatchEvent(new CustomEvent('reader-updated'))
   // An open inspection returns in the new page, answered from its sources; the reading block stays put.
   if (inspection)
-    void reopenInspection(inspection).then((reopened) => {
+    void reopenOpenInspection(inspection).then((reopened) => {
       if (!reopened) return
       restoreReadingAnchor(main, anchor)
       if (focused === 'inspector') restoreFocus(focused)

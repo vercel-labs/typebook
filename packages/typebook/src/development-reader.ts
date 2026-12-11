@@ -494,14 +494,16 @@ async function inlineLayoutStylesheet(): Promise<string> {
 export async function bundleAssets(options: { readonly sourcemap: boolean } = { sourcemap: true }): Promise<Map<string, Asset>> {
   // Only a development checkout has esbuild; an installed reader serves the assets its package holds.
   const { build } = await import('esbuild')
-  const [bundle, worker, components] = await Promise.all([
+  const [core, worker, features] = await Promise.all([
+    // Self-contained core `reader.js` with zero top-level static imports so editorial
+    // pages execute in one round-trip and dev/test wrappers can prepend statements cleanly.
     build({
       entryPoints: [path.join(implementation, 'src/reader/main.ts')],
       bundle: true,
       write: false,
       format: 'esm',
       target: 'es2022',
-      loader: { '.css': 'text' },
+      minify: !options.sourcemap,
       sourcemap: options.sourcemap && 'inline',
       // Source map paths are relative to the checkout, wherever the command runs.
       absWorkingDir: implementation,
@@ -513,14 +515,26 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
       write: false,
       format: 'iife',
       target: 'es2022',
+      minify: !options.sourcemap,
       sourcemap: options.sourcemap && 'inline',
       absWorkingDir: implementation,
       logLevel: 'warning',
     }),
-    // Bundle lazy Lit components together with splitting so shared `@typebook/json`
-    // and `lit` code loads once and `typebook-json` is never defined twice.
+    // Bundle all on-demand reader features and lazy Lit components together with
+    // splitting so shared `lit`, layout, `@typebook/json`, and context code loads
+    // once and custom elements are never defined twice.
     build({
       entryPoints: {
+        shell: path.join(implementation, 'src/reader/shell.ts'),
+        declaration: path.join(implementation, 'src/reader/declaration.ts'),
+        inspection: path.join(implementation, 'src/reader/inspection.ts'),
+        search: path.join(implementation, 'src/reader/search.ts'),
+        'live-update': path.join(implementation, 'src/reader/live-update.ts'),
+        'entry-restoration': path.join(implementation, 'src/reader/entry-restoration.ts'),
+        'orientation-map': path.join(implementation, 'src/reader/orientation-map.ts'),
+        'source-explorer': path.join(implementation, 'src/reader/source-explorer.ts'),
+        'code-callout-navigation': path.join(implementation, 'src/reader/code-callout-navigation.ts'),
+        'code-reflow': path.join(implementation, 'src/reader/code-reflow.ts'),
         'prose-diff': path.join(implementation, 'src/reader/prose-component.ts'),
         'json-view': path.join(implementation, 'src/reader/json-component.ts'),
       },
@@ -531,6 +545,7 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
       write: false,
       format: 'esm',
       target: 'es2022',
+      loader: { '.css': 'text' },
       minify: !options.sourcemap,
       sourcemap: options.sourcemap && 'inline',
       absWorkingDir: implementation,
@@ -550,14 +565,14 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
     await readFile(path.join(implementation, 'src/reader/reader.css'), 'utf8'),
   ].join('\n')
   const assets = new Map<string, Asset>([
-    ['reader.js', { type: types['.js']!, body: bundle.outputFiles[0]!.text }],
+    ['reader.js', { type: types['.js']!, body: core.outputFiles[0]!.text }],
     ['reader.css', { type: types['.css']!, body: css }],
     ['search-worker.js', { type: types['.js']!, body: worker.outputFiles[0]!.text }],
   ])
-  const componentFiles = [...components.outputFiles]
+  const featureFiles = [...features.outputFiles]
     .map((file) => ({ name: path.relative(implementation, file.path).split(path.sep).join('/'), body: file.text }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  for (const { name, body } of componentFiles) assets.set(name, { type: types[path.extname(name)]!, body })
+  for (const { name, body } of featureFiles) assets.set(name, { type: types[path.extname(name)]!, body })
   for (const font of ['Geist-Variable.woff2', 'GeistMono-Variable.woff2'])
     assets.set(`fonts/${font}`, { type: types['.woff2']!, body: await readFile(path.join(implementation, 'fonts', font)) })
   return assets

@@ -2,6 +2,7 @@ import { ModifierFlags, SyntaxKind, getCombinedModifierFlags, getNameOfDeclarati
 import * as is from 'typescript/ast/is'
 import { SymbolFlags, type Symbol } from 'typescript/async'
 import type { CompilerState } from './compiler.ts'
+import { resolveHandles } from './resolve-handles.ts'
 
 /**
  * The side of a declaration a member is on. Every type has an instance side.
@@ -139,8 +140,8 @@ async function namedHolder(state: CompilerState, entry: Node): Promise<readonly 
   const name = entryName(entry)
   let symbol = name && (await state.checker.getSymbolAtLocation(name))
   if (symbol && symbol.flags & SymbolFlags.Alias) symbol = await state.checker.getAliasedSymbol(symbol)
-  const declared: readonly (Node | undefined)[] = await Promise.all((symbol?.declarations ?? []).map((handle) => handle.resolve(state.project)))
-  return declared.filter((declaration): declaration is Node => declaration !== undefined && hasHeritage(declaration))
+  const declared = await resolveHandles(state.project, symbol?.declarations ?? [])
+  return declared.filter((declaration) => declaration !== undefined && hasHeritage(declaration))
 }
 
 async function ownMembers(state: CompilerState, declarations: readonly Node[], side: MemberSide): Promise<ReadonlyMap<string, Symbol>> {
@@ -162,8 +163,8 @@ async function mergedWith(state: CompilerState, holder: Node): Promise<readonly 
 /** Every declaration of the type `node` declares, whose symbol is `symbol`: itself, then any that merge with it. */
 export async function mergedDeclarations(state: CompilerState, symbol: Symbol | undefined, node: Node): Promise<readonly Node[]> {
   if ((symbol?.declarations.length ?? 0) <= 1) return [node]
-  const merged: readonly (Node | undefined)[] = await Promise.all((symbol?.declarations ?? []).map((handle) => handle.resolve(state.project)))
-  return [node, ...merged.filter((other): other is Node => other !== undefined && other !== node)]
+  const merged = await resolveHandles(state.project, symbol?.declarations ?? [])
+  return [node, ...merged.filter((other): other is NonNullable<typeof other> => other !== undefined && other !== node)]
 }
 
 /**

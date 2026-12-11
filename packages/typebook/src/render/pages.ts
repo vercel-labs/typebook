@@ -16,11 +16,11 @@ import {
   type MethodModel,
   type PropertyModel,
 } from '../declarations.ts'
-import type { Fragment, LinkTarget } from '../fragments.ts'
+import { fragmentMarkup, type Fragment, type FragmentContext } from '../fragments.ts'
 import { foldImportLines } from '../import-fold.ts'
 import type { ImportLines } from '../import-lines.ts'
 import type { RenderedMarkdown } from '../guides.ts'
-import type { CodeHighlighter, HighlightContext, TextLink } from '../highlight.ts'
+import type { CodeHighlighter } from '../highlight.ts'
 import { html, raw, type Markup } from '../html.ts'
 import { actionIcon, githubIcon, sectionIcons, siteIcon } from '../icons.ts'
 import { legacyAddresses } from '../row-addresses.ts'
@@ -62,33 +62,7 @@ export function guideOutline(body: RenderedMarkdown): OutlineItem[] {
   return body.outline.map((entry) => ({ href: `#${entry.id}`, label: entry.text, level: entry.level - 1 }))
 }
 
-/** Where links on one page lead. */
-export interface FragmentContext {
-  readonly page: string
-  readonly href: (target: LinkTarget) => string | undefined
-}
-
-/**
- * Highlighted fragment markup, read in the authored declarations it was copied
- * from (`contexts`, from the fragment's model), with links to where their
- * targets live.
- */
-export function fragmentMarkup(
-  highlighter: CodeHighlighter,
-  fragment: Fragment,
-  context: FragmentContext,
-  contexts: readonly HighlightContext[],
-): string {
-  const links: TextLink[] = fragment.links.flatMap((link) => {
-    const href = context.href(link.target)
-    return href ? [{ start: link.start, end: link.end, href }] : []
-  })
-  const origins = fragment.origins.flatMap((origin) => {
-    const source = contexts[origin.context]
-    return source ? [{ start: origin.start, end: origin.end, offset: origin.offset, context: source }] : []
-  })
-  return highlighter.fragment(fragment.text, 'typescript', links, origins)
-}
+export { fragmentMarkup, type FragmentContext }
 
 export interface DeclarationAvailability {
   /** Whether the compiler can show more type detail than the compact definition. */

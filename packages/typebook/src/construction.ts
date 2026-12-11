@@ -2,6 +2,7 @@ import { ModifierFlags, getCombinedModifierFlags, type Declaration, type Node } 
 import * as is from 'typescript/ast/is'
 import { SignatureKind, type Symbol } from 'typescript/async'
 import type { CompilerState } from './compiler.ts'
+import { resolveHandles } from './resolve-handles.ts'
 import { signatureNode, signatureSites, type SignatureNode, type SignatureSite } from './signatures.ts'
 
 /**
@@ -33,7 +34,7 @@ export interface ConstructionSite {
  */
 export async function constructionOf(state: CompilerState, symbol: Symbol, declaration: Node): Promise<ConstructionSite> {
   const signatures = await state.checker.getSignaturesOfType(await state.checker.getTypeOfSymbol(symbol), SignatureKind.Construct)
-  const nodes = await Promise.all(signatures.map(async (signature) => signatureNode(await signature.declaration?.resolve(state.project))))
+  const nodes = (await resolveHandles(state.project, signatures.map((signature) => signature.declaration))).map(signatureNode)
   const access = accessOf(nodes.find((node) => node !== undefined))
   const abstract = signatures.some((signature) => signature.isAbstract)
   if (access === 'private') return { access, abstract, constructors: [] }

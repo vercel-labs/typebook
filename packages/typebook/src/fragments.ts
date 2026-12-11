@@ -1,3 +1,33 @@
+import type { CodeHighlighterBase, HighlightContext, TextLink } from './highlight-core.ts'
+
+/** Where links on one page lead. */
+export interface FragmentContext {
+  readonly page: string
+  readonly href: (target: LinkTarget) => string | undefined
+}
+
+/**
+ * Highlighted fragment markup, read in the authored declarations it was copied
+ * from (`contexts`, from the fragment's model), with links to where their
+ * targets live.
+ */
+export function fragmentMarkup(
+  highlighter: CodeHighlighterBase,
+  fragment: Fragment,
+  context: FragmentContext,
+  contexts: readonly HighlightContext[],
+): string {
+  const links: TextLink[] = fragment.links.flatMap((link) => {
+    const href = context.href(link.target)
+    return href ? [{ start: link.start, end: link.end, href }] : []
+  })
+  const origins = fragment.origins.flatMap((origin) => {
+    const source = contexts[origin.context]
+    return source ? [{ start: origin.start, end: origin.end, offset: origin.offset, context: source }] : []
+  })
+  return highlighter.fragment(fragment.text, 'typescript', links, origins)
+}
+
 /**
  * A fragment is text the reader sees in a definition, with what it links to and
  * where its characters were copied from. Links name declarations rather than

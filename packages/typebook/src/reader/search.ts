@@ -4,6 +4,13 @@ import { DocumentationSearch, type DocumentationSearchConfiguration } from '../s
 import { DocumentationSearchDialog } from '../shared/documentation-search/dialog.ts'
 import { endpoint } from './context.ts'
 
+let searchState: {
+  readonly service: SearchService
+  readonly configuration: (initialQuery: string) => DocumentationSearchConfiguration
+  readonly searchPage: URL
+  modal: DocumentationSearchDialog | undefined
+} | undefined
+
 /**
  * Search in this reader: the original reader's search views and worker over a
  * catalog of what this reader currently presents. The header link opens the
@@ -12,6 +19,7 @@ import { endpoint } from './context.ts'
  * open views ask again, and answers from the old one are discarded.
  */
 export function startSearch(): void {
+  if (searchState) return
   const trigger = document.querySelector<HTMLAnchorElement>('[data-reader-search]')
   const searchPage = new URL(trigger?.href ?? 'search.html', location.href)
   const service = searchService()
@@ -20,53 +28,32 @@ export function startSearch(): void {
     baseUrl: new URL('./', searchPage),
     initialQuery,
   })
+  const state = { service, configuration, searchPage, modal: undefined as DocumentationSearchDialog | undefined }
+  searchState = state
 
   const page = document.querySelector('main harness-documentation-search')
   if (page instanceof DocumentationSearch) startSearchPage(page, configuration)
 
-  let modal: DocumentationSearchDialog | undefined
   document.addEventListener('reader-sources-changed', () => {
     service.replace()
     if (page instanceof DocumentationSearch) page.refresh()
-    modal?.refresh()
+    state.modal?.refresh()
   })
   addEventListener('pagehide', (event) => {
     if (!event.persisted) service.dispose()
   })
-  if (!trigger) return
+}
 
-  const open = () => {
-    if (!modal) {
-      modal = new DocumentationSearchDialog()
-      document.body.append(modal)
-    }
-    void modal.show(configuration(''), searchPage)
+/** Opens the search modal on first click or shortcut activation. */
+export function openSearchModal(): void {
+  startSearch()
+  const state = searchState
+  if (!state) return
+  if (!state.modal) {
+    state.modal = new DocumentationSearchDialog()
+    document.body.append(state.modal)
   }
-  trigger.setAttribute('aria-haspopup', 'dialog')
-  trigger.addEventListener('click', (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-    open()
-  })
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.altKey || event.shiftKey || event.isComposing) return
-      const command = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'
-      const slash = !event.ctrlKey && !event.metaKey && event.key === '/'
-      if (!command && !slash) return
-      const editing = event
-        .composedPath()
-        .some(
-          (target) =>
-            target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable),
-        )
-      if (slash && editing) return
-      event.preventDefault()
-      open()
-    },
-    { capture: true },
-  )
+  void state.modal.show(state.configuration(''), state.searchPage)
 }
 
 interface SearchService {

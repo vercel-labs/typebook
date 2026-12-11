@@ -3,6 +3,7 @@ import * as is from 'typescript/ast/is'
 import { SymbolFlags, type Symbol } from 'typescript/async'
 import { declarationIdentity } from './api-index.ts'
 import type { CompilerState } from './compiler.ts'
+import { resolveHandle } from './resolve-handles.ts'
 import { declaringType, entryName, type HeritageFacts, type MemberSide } from './heritage.ts'
 
 /**
@@ -126,7 +127,7 @@ interface Meeting {
 
 async function declarationOf(state: CompilerState, property: Symbol): Promise<Node | undefined> {
   const handle = property.valueDeclaration ?? property.declarations[0]
-  return handle && (await handle.resolve(state.project))
+  return resolveHandle(state.project, handle)
 }
 
 /** The name to resolve and show for a related type: a declaration's own, or the last name of a clause's entry. */

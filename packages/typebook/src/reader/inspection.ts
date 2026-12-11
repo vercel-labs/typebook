@@ -8,7 +8,10 @@ import type { TypeInspector } from '../shared/type-inspector/component.ts'
 import type { InspectionContent } from '../shared/type-inspector/content.ts'
 import { inspectionTemplate, type InspectionLevelAnswer } from '../shared/type-inspector/demand-view.ts'
 import { endpoint, readerContext, siteUrl } from './context.ts'
+import { registerOpenInspection } from './inspection-bridge.ts'
 import { retainedOccurrence, sourceOccurrence, type SourceOccurrence } from './source-occurrence.ts'
+
+let started = false
 
 /**
  * Names in source pages and source excerpts, inspected with the shared type
@@ -26,6 +29,11 @@ import { retainedOccurrence, sourceOccurrence, type SourceOccurrence } from './s
  * so no level loaded earlier can be shown afterwards.
  */
 export function startInspection(): void {
+  if (started) return
+  started = true
+  registerOpenInspection(openInspection)
+  if (document.querySelector('meta[name="reader-sources"]')?.getAttribute('content') === 'fixed')
+    void import('./entry-restoration.ts').then((mod) => mod.ensureFixedEntryRecorder())
   const reach = (event: Event, replay: () => Event) => {
     const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>('.inspectable[data-at]') : null
     if (!trigger || bindings.has(trigger)) return
@@ -44,6 +52,19 @@ export function startInspection(): void {
   document.addEventListener('reader-sources-changed', sourcesChanged)
   addEventListener('scroll', dismissTypePreviewOnScroll, { capture: true, passive: true })
   addEventListener('resize', dismissTypePreview)
+}
+
+/** Binds a trigger reached before this chunk finished loading and replays the initiating event. */
+export function activateTrigger(trigger: HTMLElement, kind: 'pointerover' | 'focusin' | 'click'): void {
+  if (!trigger.isConnected) return
+  if (!bindings.has(trigger)) bind(trigger)
+  const replay =
+    kind === 'pointerover'
+      ? new PointerEvent('pointerenter')
+      : kind === 'focusin'
+        ? new FocusEvent('focus')
+        : new MouseEvent('click')
+  trigger.dispatchEvent(replay)
 }
 
 /** An open inline inspection, by the name it inspects, as navigation and live updates keep it. */

@@ -11,6 +11,7 @@ import {
 import * as is from 'typescript/ast/is'
 import { SignatureKind, SymbolFlags, TypeFlags, TypeFormatFlags, TypePredicateKind, type Signature, type Symbol, type Type } from 'typescript/async'
 import type { CompilerState } from './compiler.ts'
+import { resolveHandles } from './resolve-handles.ts'
 
 /**
  * An authored declaration of something that can be called: a function, a
@@ -88,8 +89,9 @@ export async function signatureSites(
   enclosing: Node,
   own: (node: SignatureNode) => boolean,
 ): Promise<readonly SignatureSite[]> {
+  const declarations = await resolveHandles(state.project, signatures.map((signature) => signature.declaration))
   return Promise.all(
-    signatures.map(async (signature) => signatureSite(state, signature, signatureNode(await signature.declaration?.resolve(state.project)), enclosing, own)),
+    signatures.map((signature, index) => signatureSite(state, signature, signatureNode(declarations[index]), enclosing, own)),
   )
 }
 
@@ -276,7 +278,7 @@ export async function callableSite(
   const found = symbol ? await callSignatures(state, symbol) : []
   const signatures = await signatureSites(state, found.length ? found : [await state.checker.getSignatureFromDeclaration(declaration)], enclosing, own)
   if (!symbol || symbol.declarations.length === 1) return { signatures, declaredOnce: true, implementation: undefined }
-  const written = (await Promise.all(symbol.declarations.map(async (handle) => signatureNode(await handle.resolve(state.project))))).filter((node) => node !== undefined)
+  const written = (await resolveHandles(state.project, symbol.declarations)).map(signatureNode).filter((node) => node !== undefined)
   const implementation = written.find((node) => hasBody(node) && !signatures.some((signature) => signature.node === node))
   return { signatures, declaredOnce: written.length === 1, implementation }
 }

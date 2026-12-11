@@ -1,29 +1,49 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { chmod, lstat, mkdir, readdir, readFile, readlink, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { manifestFile, readBuildManifest, replaceSite, sourcesSinceBuild, type BuildManifest } from './build.ts'
 import { fingerprint } from './fingerprint.ts'
+import { splitFrontmatter } from './frontmatter.ts'
+import { heldFunction, inventoryDifferences, inventoryFile, isOwned, leadsWithinProject, ownedDirectories, type FunctionInventory, type HeldFunction } from './function-inventory.ts'
+import { checkedExamples } from './guides.ts'
 import { CodeHighlighter } from './highlight.ts'
+import { extractPageInspection, inspectionManifestFile, type InspectionManifest, type PageInspectionEntry } from './inspection-manifest.ts'
 import { CaptureMedia } from './onboarding/capture-media.ts'
 import { compilerIdentity } from './compiler.ts'
 import { DocumentationSite } from './site.ts'
 import { SourceTree } from './sources.ts'
 import { linksHeldThrough, resolutionContext, resolutionDirectoriesOf } from './package-links.ts'
 
+export { heldFunction, inventoryDifferences, inventoryFile, isOwned, leadsWithinProject, ownedDirectories, type FunctionInventory, type HeldFunction }
+
 /** The function's directory in the output, and the address its routes lead to. */
 const functionPath = 'functions/_reader/query.func'
 /** Vercel's uncompressed limit for a function (https://vercel.com/docs/functions/limitations). */
 const maximumFunctionBytes = 250 * 1024 * 1024
 
+export interface FunctionSettingsOptions {
+  /** Explicit non-Fluid memory override in MB; omit to use Vercel Fluid Compute Standard (2 GB / 1 vCPU). */
+  readonly memory?: number | undefined
+  /** Maximum execution duration in seconds (defaults to 30). */
+  readonly maxDuration?: number | undefined
+}
+
 /**
- * The function's settings. Memory and duration are the original publication's
- * (`tooling/demand-publication.ts`): 4 GB needs a Pro or Enterprise team. A
- * query is answered in seconds; a cold instance first starts the compiler.
+ * The function's settings. Omits `memory` by default so deployments run on
+ * Vercel Fluid Compute Standard (2 GB / 1 vCPU, available on Hobby, Pro, and
+ * Enterprise with multi-request concurrency on one warm `tsc` instance).
  */
-export function functionSettings(architecture: 'x86_64' | 'arm64') {
-  return { runtime: 'nodejs24.x', handler: 'handler.mjs', launcherType: 'Nodejs', architecture, memory: 4096, maxDuration: 120 } as const
+export function functionSettings(architecture: 'x86_64' | 'arm64', options: FunctionSettingsOptions = {}) {
+  return {
+    runtime: 'nodejs24.x' as const,
+    handler: 'handler.mjs' as const,
+    launcherType: 'Nodejs' as const,
+    architecture,
+    ...(options.memory !== undefined && { memory: options.memory }),
+    maxDuration: options.maxDuration ?? 30,
+  }
 }
 
 /** A `vercel.json`-style redirect entry compiled into a Build Output API v3 route. */
@@ -278,6 +298,10 @@ export interface VercelOutputOptions {
   readonly redirects?: readonly VercelRedirect[] | undefined
   /** Emit `.vercel/output/static` and `config.json` without packaging `functions/_reader/query.func`. */
   readonly staticOnly?: boolean | undefined
+  /** Explicit non-Fluid function memory override in MB; omit for Fluid Compute defaults. */
+  readonly memory?: number | undefined
+  /** Maximum function duration in seconds (defaults to 30). */
+  readonly maxDuration?: number | undefined
 }
 
 export interface VercelOutputReport {
@@ -303,125 +327,6 @@ export interface VercelOutputReport {
 
 /** What a function file is for. */
 export type FunctionPart = 'compiler' | 'dependencies' | 'project' | 'handler' | 'site' | 'settings'
-
-/**
- * The function's own inventory: every file it packaged with its SHA-256,
- * except the inventory itself and `.vc-config.json`, which the host reads,
- * and every link with where it leads. The query function checks it when an
- * instance opens, so a packaged file that was changed or removed (an
- * installed declaration, which the build manifest does not list) fails every
- * query rather than answering differently. A file or link added where the
- * compiler reads (`project/`, `captures/`, `node_modules/`) fails too; the
- * host may add its own files beside them (Vercel's Node launcher, as
- * `___vc/`), and those are not ours to check.
- */
-export const inventoryFile = 'inputs.json'
-
-/** The function's directories whose every file is packaged: the compiler and the reader read in them. */
-export const ownedDirectories = ['project', 'captures', 'node_modules'] as const
-
-export interface FunctionInventory {
-  readonly format: 2
-  readonly files: Readonly<Record<string, string>>
-  /**
-   * The package links the function's project holds, by their path, each with
-   * the text it was written with: a relative path to a directory of the
-   * project. A file's digest says nothing of the name it is reached through,
-   * and equal bytes somewhere else are another package, so a link is checked
-   * as a link, by its text, and never by reading what it leads to.
-   */
-  readonly links: Readonly<Record<string, string>>
-}
-
-/** What a function holds where its inventory is checked: each file with its SHA-256, and each link with its text. */
-export interface HeldFunction {
-  readonly files: ReadonlyMap<string, string>
-  readonly links: ReadonlyMap<string, string>
-}
-
-/**
- * Whether a function is its inventory: the paths that differ, missing,
- * changed, or added in an owned directory, and the links the inventory itself
- * should not hold. `held` is every file and link in the owned directories,
- * and the inventory's own files elsewhere.
- */
-export function inventoryDifferences(inventory: FunctionInventory, held: HeldFunction): readonly string[] {
-  const differences: string[] = []
-  for (const [file, sha256] of Object.entries(inventory.files)) {
-    const actual = held.files.get(file)
-    if (actual === undefined) differences.push(`${file} (missing)`)
-    else if (actual !== sha256) differences.push(`${file} (changed)`)
-  }
-  for (const [link, target] of Object.entries(inventory.links)) {
-    const actual = held.links.get(link)
-    if (!leadsWithinProject(link, target)) differences.push(`${link} (a link out of the project)`)
-    else if (actual === undefined) differences.push(`${link} (link missing)`)
-    else if (actual !== target) differences.push(`${link} (link changed)`)
-  }
-  for (const file of held.files.keys()) if (!(file in inventory.files) && isOwned(file)) differences.push(`${file} (added)`)
-  for (const link of held.links.keys()) if (!(link in inventory.links) && isOwned(link)) differences.push(`${link} (link added)`)
-  return differences.sort()
-}
-
-/** Whether a link of the function, with this text, is in its project and leads to a place in it. */
-export function leadsWithinProject(link: string, target: string): boolean {
-  const within = (file: string) => file === 'project' || file.startsWith('project/')
-  // The link is named as the inventory's files are: below `project/`, with no step back out of it.
-  const named = link.startsWith('project/') && path.posix.normalize(link) === link
-  return named && !path.posix.isAbsolute(target) && within(path.posix.join(path.posix.dirname(link), target))
-}
-
-/**
- * What a function at `directory` holds, to check against its inventory:
- * every file in the owned directories with its SHA-256, every link there
- * with its text, and the inventory's own files elsewhere. Other files at the
- * function's root are the host's (Vercel's launcher, `___vc/`).
- *
- * A link is looked at and never followed, an owned directory itself
- * included: what a link leads to is held, and checked, at its own place, and
- * a directory reached through a link is not the one that was packaged. An
- * owned directory that is not there holds nothing. One that cannot be looked
- * at is not known to hold nothing: that is thrown.
- */
-export async function heldFunction(directory: string, inventory: FunctionInventory): Promise<HeldFunction> {
-  const files = new Map<string, string>()
-  const links = new Map<string, string>()
-  const hash = async (file: string) => files.set(file, sha256(await readFile(path.join(directory, file))))
-  const absent = (error: unknown) => error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  const look = async (file: string, kind: { isSymbolicLink(): boolean; isDirectory(): boolean; isFile(): boolean }, pending: string[]) => {
-    if (kind.isSymbolicLink()) links.set(file, await readlink(path.join(directory, file)))
-    else if (kind.isDirectory()) pending.push(file)
-    else if (kind.isFile()) await hash(file)
-  }
-  // Walked a directory at a time, so that a link is an entry to record and is never listed as what it leads to.
-  const pending: string[] = []
-  for (const owned of ownedDirectories) {
-    try {
-      await look(owned, await lstat(path.join(directory, owned)), pending)
-    } catch (error) {
-      if (!absent(error)) throw error
-    }
-  }
-  while (pending.length) {
-    const current = pending.pop()!
-    for (const entry of await readdir(path.join(directory, current), { withFileTypes: true })) await look(`${current}/${entry.name}`, entry, pending)
-  }
-  for (const file of Object.keys(inventory.files))
-    if (!isOwned(file) && !files.has(file)) {
-      try {
-        await hash(file)
-      } catch (error) {
-        // Missing: the comparison names it.
-        if (!absent(error)) throw error
-      }
-    }
-  return { files, links }
-}
-
-/** Whether `file` is an owned directory or is in one. */
-export function isOwned(file: string): boolean {
-  return ownedDirectories.some((directory) => file === directory || file.startsWith(`${directory}/`))
-}
 
 /**
  * Writes a Vercel prebuilt output (`.vercel/output`) for a built site: the
@@ -510,11 +415,10 @@ export async function writeVercelOutput(options: VercelOutputOptions): Promise<V
       if (!existsSync(handler)) throw new Error(`${handler} is missing: vercel-output runs from the packaged reader (pnpm pack builds it)`)
       await place(handler, path.join(func, 'handler.mjs'), 'handler')
       await place(path.join(site, manifestFile), path.join(func, manifestFile), 'site')
-      for (const route of Object.keys(manifest.files).filter((route) => route.startsWith('_capture/')))
-        await place(path.join(site, route), path.join(func, 'captures', route.slice('_capture/'.length)), 'site')
       const inputs = await compilerInputs(root!, site, manifest)
       projects = inputs.projects
       compilerFiles = inputs.compilerFiles
+      await write(path.join(func, inspectionManifestFile), Buffer.from(JSON.stringify(inputs.inspectionManifest)), 'site')
       for (const file of inputs.project)
         await place(path.join(root!, file), path.join(func, 'project', file), file.split('/').includes('node_modules') ? 'dependencies' : 'project')
       // A link is written relative to its own directory, so it leads to the same package wherever the function is.
@@ -535,7 +439,10 @@ export async function writeVercelOutput(options: VercelOutputOptions): Promise<V
       if (outside) throw new Error(`The package link ${outside[0].slice('project/'.length)} leads out of the project (${outside[1]}). A function holds only what the project holds.`)
       const inventoryBytes = Buffer.from(`${JSON.stringify(inventory, null, 2)}\n`)
       await write(path.join(func, inventoryFile), inventoryBytes, 'settings')
-      const settings = functionSettings(compiler!.platform.endsWith('-arm64') ? 'arm64' : 'x86_64')
+      const settings = functionSettings(compiler!.platform.endsWith('-arm64') ? 'arm64' : 'x86_64', {
+        memory: options.memory,
+        maxDuration: options.maxDuration,
+      })
       await write(path.join(func, '.vc-config.json'), Buffer.from(`${JSON.stringify(settings, null, 2)}\n`), 'settings')
       const functionEntries = [...written].filter(([file]) => inFunction(file)).map(([, entry]) => entry)
       functionFiles = functionEntries.length
@@ -604,9 +511,36 @@ async function compilerInputs(root: string, site: string, manifest: BuildManifes
   })
   try {
     const inspected = new Set<string>()
+    const pages: Record<string, PageInspectionEntry> = {}
     for (const route of Object.keys(manifest.files).filter((route) => route.endsWith('.html'))) {
       const html = await readFile(path.join(site, route), 'utf8')
-      for (const [, file] of html.matchAll(/data-inspection-file="([^"]+)"/g)) inspected.add(file!.replaceAll('&amp;', '&'))
+      const pageInfo = extractPageInspection(html)
+      if (pageInfo) {
+        pages[pageInfo.page] = pageInfo.entry
+        for (const file of pageInfo.files) inspected.add(file)
+      } else {
+        for (const [, file] of html.matchAll(/data-inspection-file="([^"]+)"/g)) inspected.add(file!.replaceAll('&amp;', '&'))
+      }
+    }
+    const examples: Record<string, string> = {}
+    const documentExamples = new Map<string, readonly string[]>()
+    for (const file of [...inspected].sort()) {
+      const match = /^(.+)#example-(\d+)$/.exec(file)
+      if (!match) continue
+      const source = match[1]!
+      let list = documentExamples.get(source)
+      if (!list) {
+        const text = tree.read(source).text
+        list = text === undefined ? [] : checkedExamples(splitFrontmatter(text, source).body)
+        documentExamples.set(source, list)
+      }
+      const code = list[Number(match[2])]
+      if (code !== undefined) examples[file] = code
+    }
+    const inspectionManifest: InspectionManifest = {
+      format: 1,
+      pages: Object.fromEntries(Object.entries(pages).sort(([a], [b]) => (a < b ? -1 : 1))),
+      ...(Object.keys(examples).length ? { examples } : {}),
     }
     const projects = new Set<string>([await reader.inspection()])
     for (const file of inspected) {
@@ -654,7 +588,7 @@ async function compilerInputs(root: string, site: string, manifest: BuildManifes
       throw new Error(`The package links above ${file} lead back to themselves`)
     }
     const files = new Set([...project].map(whereHeld))
-    return { project: [...files].sort(), links: [...links].sort(([a], [b]) => (a < b ? -1 : 1)), projects: projects.size, compilerFiles: closure.size }
+    return { project: [...files].sort(), links: [...links].sort(([a], [b]) => (a < b ? -1 : 1)), projects: projects.size, compilerFiles: closure.size, inspectionManifest }
   } finally {
     await reader.close()
   }
