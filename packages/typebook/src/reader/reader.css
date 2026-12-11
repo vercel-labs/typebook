@@ -77,14 +77,6 @@ a {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
-.content a:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-:is(a, button, summary):focus-visible {
-  outline: 2px solid var(--color-link);
-  outline-offset: 3px;
-}
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -109,6 +101,14 @@ a {
 }
 
 @layer axm.typebook.components {
+.content a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+:is(a, button, summary):focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 3px;
+}
 
 /* Header: one rhythm across every section. */
 .site-header {

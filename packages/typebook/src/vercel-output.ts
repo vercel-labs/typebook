@@ -180,7 +180,17 @@ export function compileVercelRedirect(redirect: VercelRedirect): Exclude<VercelO
     throw new Error(`Redirect source ${JSON.stringify(source)} compiled to invalid regex ${JSON.stringify(pattern)}`, { cause: error })
   }
 
-  const location = redirect.destination.replace(/:([A-Za-z_][A-Za-z0-9_]*)(?:([*+?])|(?![A-Za-z0-9_]))/g, (full, name: string) =>
+  for (const condition of redirect.has ?? []) {
+    if (typeof condition['value'] === 'string') {
+      for (const match of condition['value'].matchAll(/\(\?<([A-Za-z_][A-Za-z0-9_]*)>/g))
+        if (match[1]) paramNames.add(match[1])
+    } else if (typeof condition['key'] === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(condition['key'])) {
+      paramNames.add(condition['key'])
+    }
+  }
+
+  // Only consume `*`/`+` splat suffixes in destinations so `?` stays intact as a query delimiter.
+  const location = redirect.destination.replace(/:([A-Za-z_][A-Za-z0-9_]*)(?:([*+])|(?![A-Za-z0-9_]))/g, (full, name: string) =>
     paramNames.has(name) ? `$${name}` : full,
   )
   return {

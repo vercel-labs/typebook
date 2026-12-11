@@ -75,6 +75,31 @@ test('vercel.json-style redirects compile cleanly and run before filesystem/stat
   assert.deepEqual(expand(wildcard, '/docs/a/b'), { status: 301, location: 'https://example.com/v2/a/b' })
   assert.deepEqual(expand(wildcard, '/docs'), { status: 301, location: 'https://example.com/v2/' })
 
+  const withQuery = compileVercelRedirect({ source: '/old/:slug', destination: '/new/:slug?ref=legacy', permanent: true })
+  assert.equal(withQuery.headers?.['Location'], '/new/$slug?ref=legacy')
+  assert.deepEqual(expand(withQuery, '/old/intro'), { status: 308, location: '/new/intro?ref=legacy' })
+
+  const withSplatAndQuery = compileVercelRedirect({ source: '/old/:path*', destination: '/new/:path*?ref=legacy', permanent: true })
+  assert.equal(withSplatAndQuery.headers?.['Location'], '/new/$path?ref=legacy')
+  assert.deepEqual(expand(withSplatAndQuery, '/old/a/b'), { status: 308, location: '/new/a/b?ref=legacy' })
+
+  const withHasKey = compileVercelRedirect({
+    source: '/guide/:slug',
+    has: [{ type: 'query', key: 'lang' }],
+    destination: '/:lang/guide/:slug?from=query',
+    permanent: false,
+  })
+  assert.equal(withHasKey.headers?.['Location'], '/$lang/guide/$slug?from=query')
+  assert.deepEqual(withHasKey.has, [{ type: 'query', key: 'lang' }])
+
+  const withHasNamedCapture = compileVercelRedirect({
+    source: '/:path*',
+    has: [{ type: 'host', value: '(?<sub>[^.]+)\\.old\\.design' }],
+    destination: 'https://axioms.design/:sub/:path*',
+    permanent: true,
+  })
+  assert.equal(withHasNamedCapture.headers?.['Location'], 'https://axioms.design/$sub/$path')
+
   const routes = buildOutputRoutes({
     redirects: [
       { source: '/:path(concepts(?:/.*)?)', destination: 'https://www.axioms.design/:path*', permanent: false },
