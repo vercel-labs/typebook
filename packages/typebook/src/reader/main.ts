@@ -158,10 +158,34 @@ if (searchTrigger) {
 
 // Type inspector: load `type-inspector` + `lit` only when a reader first hovers, focuses, or clicks an inspectable token.
 function startInspectionBootstrap(): void {
+  let pendingAttempt = 0
+  let pendingTrigger: HTMLElement | null = null
+  const cancelPending = () => {
+    pendingAttempt++
+    pendingTrigger = null
+  }
+  const onKeydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.isComposing) cancelPending()
+  }
+  const onPointerdown = (event: Event) => {
+    if (pendingTrigger && (!(event.target instanceof Node) || !pendingTrigger.contains(event.target))) cancelPending()
+  }
+  const teardown = () => {
+    document.removeEventListener('pointerover', onPointerover)
+    document.removeEventListener('focusin', onFocusin)
+    document.removeEventListener('click', onClick)
+    document.removeEventListener('keydown', onKeydown, { capture: true })
+    document.removeEventListener('pointerdown', onPointerdown, { capture: true })
+  }
   const reach = (event: Event, kind: 'pointerover' | 'focusin' | 'click') => {
-    if (inspectionReady) return
+    if (inspectionReady) {
+      teardown()
+      return
+    }
     const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>('.inspectable[data-at]') : null
     if (!trigger) return
+    const attempt = ++pendingAttempt
+    pendingTrigger = trigger
     let left = false
     const onLeave = () => {
       left = true
@@ -169,15 +193,22 @@ function startInspectionBootstrap(): void {
     if (kind === 'pointerover') trigger.addEventListener('pointerout', onLeave, { once: true })
     void loadInspection().then((mod) => {
       if (kind === 'pointerover') trigger.removeEventListener('pointerout', onLeave)
-      if (!mod || !trigger.isConnected) return
+      if (inspectionReady) teardown()
+      if (!mod || attempt !== pendingAttempt || !trigger.isConnected) return
+      pendingTrigger = null
       if (kind === 'focusin' && document.activeElement !== trigger) return
       if (kind === 'pointerover' && left && !trigger.matches(':hover')) return
       mod.activateTrigger(trigger, kind)
     })
   }
-  document.addEventListener('pointerover', (event) => reach(event, 'pointerover'))
-  document.addEventListener('focusin', (event) => reach(event, 'focusin'))
-  document.addEventListener('click', (event) => reach(event, 'click'))
+  const onPointerover = (event: Event) => reach(event, 'pointerover')
+  const onFocusin = (event: Event) => reach(event, 'focusin')
+  const onClick = (event: Event) => reach(event, 'click')
+  document.addEventListener('pointerover', onPointerover)
+  document.addEventListener('focusin', onFocusin)
+  document.addEventListener('click', onClick)
+  document.addEventListener('keydown', onKeydown, { capture: true })
+  document.addEventListener('pointerdown', onPointerdown, { capture: true })
 }
 startInspectionBootstrap()
 

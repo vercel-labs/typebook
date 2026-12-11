@@ -394,23 +394,35 @@ test('a link is named in an inventory as its files are: below project/, with no 
     assert.equal(leadsWithinProject(link, target), false, `${link} -> ${target}`)
 })
 
-test('queryCacheControl caches immutable 200 GET/HEAD inspection and expansion answers and keeps errors, POSTs, and private deploys uncached', async () => {
-  const { queryCacheControl } = await import('../src/query-function.ts')
+test('queryCacheHeaders separates fingerprinted immutable answers from deployment-scoped initial inspections and keeps errors/private uncached', async () => {
+  const { queryCacheControl, queryCacheHeaders } = await import('../src/query-function.ts')
   const immutable = 'public, max-age=3600, s-maxage=31536000, immutable'
+  const revalidate = 'public, max-age=0, must-revalidate'
+  const vercelCdn = 'public, s-maxage=31536000'
   const noStore = 'private, no-store'
 
   for (const method of ['GET', 'HEAD']) {
+    // Expansions carry the build inspection fingerprint and are immutable everywhere.
+    assert.deepEqual(queryCacheHeaders('expansion', method, 200), { 'cache-control': immutable }, `${method} expansion 200`)
+    assert.equal(queryCacheControl('expansion', method, 200), immutable)
+    // Fingerprinted inspections (with `identity`) are immutable everywhere.
+    assert.deepEqual(queryCacheHeaders('inspection', method, 200, { fingerprinted: true }), { 'cache-control': immutable }, `${method} inspection fingerprinted 200`)
+    // Initial inspections without `identity` revalidate in browsers and cache only at Vercel's deployment-isolated edge.
+    assert.deepEqual(
+      queryCacheHeaders('inspection', method, 200),
+      { 'cache-control': revalidate, 'vercel-cdn-cache-control': vercelCdn },
+      `${method} inspection initial 200`,
+    )
     for (const route of ['inspection', 'expansion'] as const) {
-      assert.equal(queryCacheControl(route, method, 200), immutable, `${method} ${route} 200`)
-      assert.equal(queryCacheControl(route, method, 200, { private: true }), noStore, `${method} ${route} private`)
+      assert.deepEqual(queryCacheHeaders(route, method, 200, { private: true, fingerprinted: true }), { 'cache-control': noStore }, `${method} ${route} private`)
       for (const status of [400, 404, 405, 409, 500, 503])
-        assert.equal(queryCacheControl(route, method, status), noStore, `${method} ${route} ${status}`)
+        assert.deepEqual(queryCacheHeaders(route, method, status, { fingerprinted: true }), { 'cache-control': noStore }, `${method} ${route} ${status}`)
     }
   }
-  assert.equal(queryCacheControl('update', 'POST', 200), noStore)
-  assert.equal(queryCacheControl('update', 'GET', 200), noStore)
-  assert.equal(queryCacheControl('inspection', 'POST', 200), noStore)
-  assert.equal(queryCacheControl(undefined, 'GET', 404), noStore)
+  assert.deepEqual(queryCacheHeaders('update', 'POST', 200), { 'cache-control': noStore })
+  assert.deepEqual(queryCacheHeaders('update', 'GET', 200), { 'cache-control': noStore })
+  assert.deepEqual(queryCacheHeaders('inspection', 'POST', 200, { fingerprinted: true }), { 'cache-control': noStore })
+  assert.deepEqual(queryCacheHeaders(undefined, 'GET', 404), { 'cache-control': noStore })
 })
 
 test('functionSettings omits memory by default for Fluid Compute Standard and honors explicit overrides', async () => {
@@ -599,7 +611,7 @@ test('bundleAssets minifies and code-splits reader.js without top-level static i
   assert.ok(chunks.length > 0, 'emits shared code-split chunks')
 })
 
-test('createQueryHandler answers inspection, expansion, and update with immutable caching and opt-in input verification', async () => {
+test('createQueryHandler answers inspection, expansion, and update with scoped caching and default input verification', async () => {
   const { Readable } = await import('node:stream')
   const { cpSync, readFileSync } = await import('node:fs')
   const { buildSite, manifestFile } = await import('../src/build.ts')
@@ -689,16 +701,25 @@ test('createQueryHandler answers inspection, expansion, and update with immutabl
       `&visible=${encodeURIComponent(sampleInspection.visible)}` +
       `&file=${encodeURIComponent(sampleInspection.file)}&at=${sampleInspection.at}`
 
-    // Default hosted mode: skips startup SHA-256 sweep, sets immutable edge caching on 200 GETs.
+    // Default hosted mode verifies packaged inputs on startup, scopes initial inspections to the deployment edge,
+    // and marks fingerprinted follow-ups & expansions immutable.
     const hosted = createQueryHandler(funcDir, { env: {} })
     try {
       const hit = await invoke(hosted, 'GET', inspectionUrl)
       assert.equal(hit.status, 200)
-      assert.equal(hit.headers['cache-control'], 'public, max-age=3600, s-maxage=31536000, immutable')
+      assert.equal(hit.headers['cache-control'], 'public, max-age=0, must-revalidate')
+      assert.equal(hit.headers['vercel-cdn-cache-control'], 'public, s-maxage=31536000')
+
+      const parsedHit = JSON.parse(hit.body) as { readonly identity: string }
+      const fingerprintedHit = await invoke(hosted, 'GET', `${inspectionUrl}&identity=${encodeURIComponent(parsedHit.identity)}`)
+      assert.equal(fingerprintedHit.status, 200)
+      assert.equal(fingerprintedHit.headers['cache-control'], 'public, max-age=3600, s-maxage=31536000, immutable')
+      assert.equal(fingerprintedHit.headers['vercel-cdn-cache-control'], undefined)
 
       const stale = await invoke(hosted, 'GET', inspectionUrl.replace(sampleInspection.visible, 'stale-fp'))
       assert.equal(stale.status, 409)
       assert.equal(stale.headers['cache-control'], 'private, no-store')
+      assert.equal(stale.headers['vercel-cdn-cache-control'], undefined)
 
       const currentUpdate = await invoke(
         hosted,
@@ -735,21 +756,14 @@ test('createQueryHandler answers inspection, expansion, and update with immutabl
       const hit = await invoke(privateHandler, 'GET', inspectionUrl)
       assert.equal(hit.status, 200)
       assert.equal(hit.headers['cache-control'], 'private, no-store')
+      assert.equal(hit.headers['vercel-cdn-cache-control'], undefined)
     } finally {
       await privateHandler.close()
     }
 
-    // Opt-in startup verification succeeds when intact and rejects (503) if packaged inputs are modified.
-    const verified = createQueryHandler(funcDir, { env: { TYPEBOOK_VERIFY_INPUTS: '1' } })
-    try {
-      const hit = await invoke(verified, 'GET', inspectionUrl)
-      assert.equal(hit.status, 200)
-    } finally {
-      await verified.close()
-    }
-
+    // Startup verification is enabled by default and rejects (503) if packaged inputs are modified.
     writeFileSync(path.join(funcDir, 'project/src/index.ts'), '// tampered\n')
-    const tampered = createQueryHandler(funcDir, { env: { TYPEBOOK_VERIFY_INPUTS: '1' } })
+    const tampered = createQueryHandler(funcDir, { env: {} })
     try {
       const denied = await invoke(tampered, 'GET', inspectionUrl)
       assert.equal(denied.status, 503)

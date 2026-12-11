@@ -26,38 +26,67 @@ import { SourceTree } from './sources.ts'
  *     query.func/node_modules/             the native compiler for the host's platform
  *
  * An instance opens the read-only project once and serves every request from
- * that immutable state. Startup SHA-256 verification of all packaged files,
- * build inputs, and the native compiler binary is opt-in via
- * `TYPEBOOK_VERIFY_INPUTS=1`.
+ * that immutable state. On startup it verifies the packaged files, package
+ * links, build inputs, and native compiler identity (set
+ * `TYPEBOOK_VERIFY_INPUTS=0` to explicitly opt out).
  */
 const here = path.dirname(fileURLToPath(import.meta.url))
 /** Vercel's Node.js functions answer at most 4.5 MB. */
 const maximumResponseBytes = 4_400_000
 
 const immutableCacheControl = 'public, max-age=3600, s-maxage=31536000, immutable'
+const deploymentScopedCacheControl = 'public, max-age=0, must-revalidate'
+const deploymentScopedVercelCdnCacheControl = 'public, s-maxage=31536000'
 const privateNoStore = 'private, no-store'
 
+export interface QueryCacheOptions {
+  readonly private?: boolean | undefined
+  /**
+   * True when the request URL carries a full source-freshness fingerprint
+   * (`inspection` on `_reader/expansion`, or `identity` on `_reader/inspection`)
+   * that `answerQuery()` validates with `409` on mismatch.
+   */
+  readonly fingerprinted?: boolean | undefined
+}
+
 /**
- * Cache-Control header for hosted fixed-source query responses:
- * `200` GET/HEAD responses for content-fingerprinted `_reader/inspection` and
- * `_reader/expansion` queries are immutable at the CDN edge unless `private`
- * mode (`TYPEBOOK_PRIVATE=1`) is enabled; non-200 responses, `409` skew,
- * errors, and `POST /_reader/update` are never cached.
+ * Cache headers for hosted fixed-source query responses:
+ * - Content-fingerprinted `200` GET/HEAD responses (`_reader/expansion`, or
+ *   `_reader/inspection` with `identity`) are immutable in both browser and CDN
+ *   caches unless `private` mode (`TYPEBOOK_PRIVATE=1`) is enabled.
+ * - Initial `_reader/inspection` responses without `identity` depend on
+ *   imported types that can change across deploys without changing the page's
+ *   `visible` fingerprint, so browsers/external proxies revalidate while
+ *   Vercel's deployment-isolated Edge Network caches them for the deployment.
+ * - Non-200 responses, `409` skew, errors, and `POST /_reader/update` are never cached.
  */
+export function queryCacheHeaders(
+  route: QueryRoute | undefined,
+  method: string,
+  status: number,
+  options: QueryCacheOptions = {},
+): Readonly<Record<string, string>> {
+  if (
+    options.private ||
+    status !== 200 ||
+    (method !== 'GET' && method !== 'HEAD') ||
+    (route !== 'inspection' && route !== 'expansion')
+  )
+    return { 'cache-control': privateNoStore }
+  if (route === 'expansion' || options.fingerprinted === true) return { 'cache-control': immutableCacheControl }
+  return {
+    'cache-control': deploymentScopedCacheControl,
+    'vercel-cdn-cache-control': deploymentScopedVercelCdnCacheControl,
+  }
+}
+
 export function queryCacheControl(
   route: QueryRoute | undefined,
   method: string,
   status: number,
-  options: { readonly private?: boolean | undefined } = {},
+  options: QueryCacheOptions = {},
 ): string {
-  if (
-    !options.private &&
-    status === 200 &&
-    (route === 'inspection' || route === 'expansion') &&
-    (method === 'GET' || method === 'HEAD')
-  )
-    return immutableCacheControl
-  return privateNoStore
+  return queryCacheHeaders(route, method, status, options)['cache-control']!
 }
 
 interface OpenedReader {
@@ -80,18 +109,19 @@ export function createQueryHandler(
 
   async function open(): Promise<OpenedReader> {
     const started = performance.now()
-    const verifyInputs = env['TYPEBOOK_VERIFY_INPUTS'] === '1'
-    let verifiedSummary = ''
-    if (verifyInputs) {
+    const verifyInputs = env['TYPEBOOK_VERIFY_INPUTS'] !== '0'
+    const verifyInventory = async (): Promise<string> => {
+      if (!verifyInputs) return ''
       const inventory = JSON.parse(await readFile(path.join(directory, inventoryFile), 'utf8')) as FunctionInventory
       if (inventory.format !== 2) throw new Error(`${inventoryFile} has format ${String(inventory.format)}; this function reads format 2`)
       const differences = inventoryDifferences(inventory, await heldFunction(directory, inventory))
       if (differences.length) throw new Error(`The function's files are not the ones it was packaged with: ${differences.slice(0, 8).join(', ')}`)
       const checked = Math.round(performance.now() - started)
       const links = Object.keys(inventory.links).length
-      verifiedSummary = `${Object.keys(inventory.files).length} packaged files${links ? ` and ${links} package links` : ''} checked in ${checked}ms, `
+      return `${Object.keys(inventory.files).length} packaged files${links ? ` and ${links} package links` : ''} checked in ${checked}ms, `
     }
-    const [manifest, rawInspectionManifest, highlighter] = await Promise.all([
+    const [verifiedSummary, manifest, rawInspectionManifest, highlighter] = await Promise.all([
+      verifyInventory(),
       readBuildManifest(directory),
       readInspectionManifest(directory),
       createQueryHighlighter(),
@@ -131,23 +161,27 @@ export function createQueryHandler(
     // The route is the request's own path; a rewrite that names the function instead passes it as `route`.
     const route = queryRoute(url.pathname.replace(/^.*\/(_reader\/[^/]+)$/, '$1')) ?? queryRoute(`_reader/${url.searchParams.get('route') ?? ''}`)
     url.searchParams.delete('route')
-    if (!route) return send(response, 404, { status: 'missing' }, undefined, method, privateMode)
+    const cacheOptions: QueryCacheOptions = {
+      private: privateMode,
+      fingerprinted: route === 'expansion' || url.searchParams.has('identity'),
+    }
+    if (!route) return send(response, 404, { status: 'missing' }, undefined, method, cacheOptions)
     let reader: OpenedReader
     try {
       reader = await (opened ??= open())
     } catch (error) {
       opened = undefined
       console.error('The documentation reader could not be opened', error)
-      return send(response, 503, { status: 'unavailable' }, route, method, privateMode)
+      return send(response, 503, { status: 'unavailable' }, route, method, cacheOptions)
     }
     try {
       const answer = await answerQuery(reader.site, reader.tree, route, url, method, () => body(request), {
         inspectionManifest: reader.inspectionManifest,
       })
-      return send(response, answer.status, answer.value, route, method, privateMode)
+      return send(response, answer.status, answer.value, route, method, cacheOptions)
     } catch (error) {
       console.error(`Answering ${url.pathname} failed`, error)
-      return send(response, 500, { status: 'failed' }, route, method, privateMode)
+      return send(response, 500, { status: 'failed' }, route, method, cacheOptions)
     }
   }) as QueryHandler
 
@@ -180,7 +214,7 @@ function send(
   value: unknown,
   route: QueryRoute | undefined,
   method: string,
-  privateMode: boolean,
+  cacheOptions: QueryCacheOptions,
 ): void {
   let text = JSON.stringify(value)
   if (Buffer.byteLength(text) > maximumResponseBytes) {
@@ -189,7 +223,7 @@ function send(
   }
   response.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
-    'cache-control': queryCacheControl(route, method, status, { private: privateMode }),
+    ...queryCacheHeaders(route, method, status, cacheOptions),
   })
   response.end(text)
 }

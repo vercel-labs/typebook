@@ -77,12 +77,12 @@ export function leadsWithinProject(link: string, target: string): boolean {
 export async function heldFunction(directory: string, inventory: FunctionInventory): Promise<HeldFunction> {
   const files = new Map<string, string>()
   const links = new Map<string, string>()
-  const hash = async (file: string) => files.set(file, sha256(await readFile(path.join(directory, file))))
+  const toHash: string[] = []
   const absent = (error: unknown) => error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
   const look = async (file: string, kind: { isSymbolicLink(): boolean; isDirectory(): boolean; isFile(): boolean }, pending: string[]) => {
     if (kind.isSymbolicLink()) links.set(file, await readlink(path.join(directory, file)))
     else if (kind.isDirectory()) pending.push(file)
-    else if (kind.isFile()) await hash(file)
+    else if (kind.isFile()) toHash.push(file)
   }
   // Walked a directory at a time, so that a link is an entry to record and is never listed as what it leads to.
   const pending: string[] = []
@@ -97,15 +97,30 @@ export async function heldFunction(directory: string, inventory: FunctionInvento
     const current = pending.pop()!
     for (const entry of await readdir(path.join(directory, current), { withFileTypes: true })) await look(`${current}/${entry.name}`, entry, pending)
   }
+  const seen = new Set(toHash)
+  const unowned: string[] = []
   for (const file of Object.keys(inventory.files))
-    if (!isOwned(file) && !files.has(file)) {
-      try {
-        await hash(file)
-      } catch (error) {
-        // Missing: the comparison names it.
-        if (!absent(error)) throw error
+    if (!isOwned(file) && !seen.has(file)) {
+      seen.add(file)
+      unowned.push(file)
+    }
+
+  const concurrency = 32
+  const hashQueue = async (queue: readonly string[], allowAbsent: boolean): Promise<void> => {
+    let cursor = 0
+    const worker = async (): Promise<void> => {
+      while (cursor < queue.length) {
+        const file = queue[cursor++]!
+        try {
+          files.set(file, sha256(await readFile(path.join(directory, file))))
+        } catch (error) {
+          if (!allowAbsent || !absent(error)) throw error
+        }
       }
     }
+    await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker))
+  }
+  await Promise.all([hashQueue(toHash, false), hashQueue(unowned, true)])
   return { files, links }
 }
 
