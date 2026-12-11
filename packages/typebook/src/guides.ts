@@ -706,17 +706,9 @@ function sourceExplorer(
   const row =
     `<harness-source-tabs><nav class="source-file-row" data-source-row aria-label="Files in ${escapeHtml(directoryName)}" tabindex="-1">` +
     tabs +
-    `<button type="button" class="source-more-trigger" id="${id}-more" data-source-more popovertarget="${id}-picker" aria-label="All files in ${escapeHtml(directoryName)}"><span>More</span>${actionIcon('chevron-right')}</button>` +
-    `<div class="source-tabs-parking" data-source-parking popover="manual" aria-hidden="true"></div>` +
+    `<button type="button" class="source-more-trigger" id="${id}-more" data-source-more popovertarget="${id}-panel" aria-label="More files in ${escapeHtml(directoryName)}"><span>More</span>${actionIcon('chevron-right')}</button>` +
+    `<div class="source-tabs-panel" id="${id}-panel" data-source-panel popover="auto"></div>` +
     `</nav></harness-source-tabs>`
-  const picker =
-    `<div class="source-file-picker" id="${id}-picker" data-file-picker popover="auto" role="group" aria-labelledby="${id}-picker-title">` +
-    `<div class="picker-heading"><p class="picker-title" id="${id}-picker-title">All files</p><button type="button" class="picker-close" data-picker-close aria-label="Close file picker">Close</button></div>` +
-    `<p class="picker-guidance"><span class="picker-overflow">Full paths, in file order.</span><span class="picker-all-fit">All shortcuts fit in the row.</span></p>` +
-    `<ul role="list">${files.map(({ name, file }, index) => {
-      const fileHref = relativeUrl(context.page, pagePaths.sourceFile(file))
-      return `<li><button type="button" data-pick-file="${index}"${index === 0 ? ' aria-current="true"' : ''}><code>${breakablePath(name)}</code><span class="picker-current" aria-hidden="true">Current</span></button><a class="picker-open" data-picker-open href="${escapeHtml(fileHref)}" title="Open ${escapeHtml(name)} in Files" aria-label="Open ${escapeHtml(name)} in Files">${actionIcon('external-link')}</a></li>`
-    }).join('')}</ul></div>`
   const panels = files.map(({ file, text }, index) => {
     const panel = preview({ file, text })
     const inspection = panel.names.length ? ` data-inspection-file="${escapeHtml(file)}"` : ''
@@ -727,17 +719,31 @@ function sourceExplorer(
     `<a class="source-explorer-dir" href="${escapeHtml(directoryUrl)}" title="${escapeHtml(directoryName)}/">${treeIcon({ name: directoryName, directory: true })}<code>${escapeHtml(directoryName)}/</code></a>` +
     `<a class="source-explorer-parked-file" data-current-file-link href="${escapeHtml(firstHref)}" title="Open ${escapeHtml(first.name)} in Files" aria-label="Open ${escapeHtml(first.name)} in Files"><code data-current-file-name>${tabLabel(first.name)}</code>${actionIcon('external-link')}</a>` +
     `</span>`
-  return `<figure class="source-file-list source-explorer" data-source-explorer>${codeHeader(title)}${row}${picker}${panels}</figure>`
+  return `<figure class="source-file-list source-explorer" data-source-explorer>${codeHeader(title)}${row}${panels}</figure>`
 }
 
 function tabLabel(name: string): string {
   const cut = name.lastIndexOf('/')
+  const filename = cut < 0 ? name : name.slice(cut + 1)
+  if (filename.length > 14) {
+    const tail = longFilenameTail(filename)
+    const split = name.length - tail.length
+    return `<span class="tab-directory">${escapeHtml(name.slice(0, split))}</span><span class="tab-file">${escapeHtml(tail)}</span>`
+  }
   if (cut < 0) return `<span class="tab-file">${escapeHtml(name)}</span>`
   return `<span class="tab-directory">${escapeHtml(name.slice(0, cut))}</span><span class="tab-file">${escapeHtml(name.slice(cut))}</span>`
 }
 
-function breakablePath(value: string): string {
-  return escapeHtml(value).replaceAll('/', '/<wbr>')
+function longFilenameTail(filename: string): string {
+  const minTail = 8
+  const maxTail = 14
+  const start = Math.max(1, filename.length - maxTail)
+  const end = Math.max(start, filename.length - minTail)
+  for (let i = start; i <= end; i++) {
+    const ch = filename[i]
+    if (ch === '-' || ch === '_' || ch === '.') return filename.slice(i)
+  }
+  return filename.slice(-11)
 }
 
 /** What a code panel shows. */
