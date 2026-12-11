@@ -201,6 +201,7 @@ export class DocumentationSite extends QuerySite {
     }
     if (kind === 'guide') return findGuide(await this.caches.guides.read('', reads), url) !== undefined
     if (kind === 'onboarding') return (await this.caches.guides.read('', reads)).onboarding.some((chapter) => chapter.url === url)
+    if (findGuide(await this.caches.guides.read('', reads), url) !== undefined) return true
     if ((await this.caches.catalog.read('', reads)).modules.some((module) => module.url === url)) return true
     const homes = await this.caches.homes.read('', reads)
     return Object.hasOwn(homes.pages, url) || Object.hasOwn(homes.redirects, url)
@@ -299,6 +300,11 @@ export class DocumentationSite extends QuerySite {
     const defaultSection: Section = matchSection(configuration.sections, url) ?? 'api'
     const empty = { kind: 'page' as const, found: true, section: defaultSection, outline: renderOutline([]).text, declarations: [] as string[] }
     if (document) {
+      if (kind === 'declaration') {
+        const homes = await this.caches.homes.read('', reads)
+        if (Object.hasOwn(homes.pages, url) || Object.hasOwn(homes.redirects, url))
+          throw new Error(`Duplicate published page URL ${JSON.stringify(url)} claimed by API declaration and ${document.file}`)
+      }
       return { kind: 'page', found: true, url, navigation, ...(await this.#guide(url, document, reads)) }
     }
     if (kind === 'guide') return missing(url, navigation)

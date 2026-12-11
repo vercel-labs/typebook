@@ -445,3 +445,49 @@ test('typedoc.json object entryPoints work, duplicate API modules throw clearly,
     repo.cleanup()
   }
 })
+
+test('guide permalinks reject collisions with API modules and publish non-colliding routes under modules/ and declaration prefixes', async (t) => {
+  const repo = createRepo('typebook-permalink-families-')
+  t.after(repo.cleanup)
+
+  repo.write('package.json', JSON.stringify({ name: 'permalink-fixture', type: 'module' }))
+  repo.write('tsconfig.json', JSON.stringify({
+    compilerOptions: { target: 'ES2024', module: 'NodeNext', moduleResolution: 'NodeNext', strict: true, skipLibCheck: true, types: [] },
+    include: ['src/**/*.ts'],
+  }))
+  repo.write('src/core.ts', 'export interface CoreToken { readonly id: string }\n')
+  repo.write('README.md', '# Permalink Fixture\n')
+  repo.write('docs/modules-guide.md', '---\ntitle: Modules Overview\npermalink: /modules/overview.html\n---\n\n# Modules Overview\n\nGuide under modules prefix.\n')
+  repo.write('docs/types-guide.md', '---\ntitle: Type Conventions\npermalink: /types/conventions.html\n---\n\n# Type Conventions\n\nGuide under types prefix.\n')
+  repo.write('documentation/typebook.json', JSON.stringify({
+    name: 'Permalink Fixture',
+    sections: [
+      { id: 'api', label: 'API reference', href: 'index.html' },
+      { id: 'files', label: 'Files', href: 'files/index.html' },
+    ],
+    entries: [{ module: 'core', file: '../src/core.ts', title: 'Core' }],
+  }))
+  repo.write('documentation/typedoc.json', JSON.stringify({
+    tsconfig: '../tsconfig.json',
+    readme: '../README.md',
+    projectDocuments: ['../docs/modules-guide.md', '../docs/types-guide.md'],
+  }))
+
+  const out = path.join(repo.root, '.docs-site')
+  const report = await buildSite({ root: repo.root, out, fixedSources: true })
+  assert.deepEqual(report.missing, [])
+  assert.equal(existsSync(path.join(out, 'modules/core.html')), true)
+  assert.equal(existsSync(path.join(out, 'modules/overview.html')), true)
+  assert.equal(existsSync(path.join(out, 'types/conventions.html')), true)
+  assert.match(readFileSync(path.join(out, 'modules/overview.html'), 'utf8'), /Guide under modules prefix/)
+  assert.match(readFileSync(path.join(out, 'types/conventions.html'), 'utf8'), /Guide under types prefix/)
+
+  // A guide permalink colliding with a configured API module URL must fail loudly instead of replacing it.
+  repo.write('docs/modules-guide.md', '---\ntitle: Hijack Core\npermalink: /modules/core.html\n---\n\n# Hijack\n')
+  const tree = new SourceTree(repo.root)
+  const { guideCatalog } = await import('../src/guide-catalog.ts')
+  assert.throws(
+    () => guideCatalog(tree, readConfiguration(tree, new Reads()), new Reads()),
+    /Duplicate published page URL "modules\/core\.html" claimed by API module core/,
+  )
+})

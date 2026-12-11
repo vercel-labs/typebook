@@ -313,6 +313,7 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
   const sectionRoutes = configuration.sections
     .filter((section) => !isExternalUrl(section.href))
     .map((section) => splitFragment(section.href)[0])
+    .filter((route) => route !== pagePaths.gettingStarted || configuration.onboarding !== undefined)
   const entries = [
     pagePaths.home,
     ...(configuration.onboarding ? [pagePaths.gettingStarted] : []),
