@@ -3,7 +3,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { buildSite, readBuildManifest } from './build.ts'
 import { startDevelopmentReader } from './development-reader.ts'
-import { writeVercelOutput } from './vercel-output.ts'
+import { readVercelRedirects, writeVercelOutput } from './vercel-output.ts'
 
 const usage = `Usage:
   typebook dev <project-root> [--port 4318] [--host 127.0.0.1] [options]
@@ -12,7 +12,7 @@ const usage = `Usage:
       Writes every page, asset, search catalog and media file as a static site.
   typebook serve <built-directory> [--root <project-root>] [--port 4318] [--host 127.0.0.1] [options]
       Serves a built site, answering inspection and expansion from the project's sources.
-  typebook vercel-output <built-directory> [--root <project-root>] [--out .vercel/output]
+  typebook vercel-output <built-directory> [--root <project-root>] [--out .vercel/output] [--noindex] [--redirects <file>] [--static-only]
       Writes a Vercel prebuilt output: the site as static files, and a function that answers
       inspection and expansion from the same project with the native compiler.
 
@@ -22,7 +22,10 @@ Options:
   --media-root <directory>              Getting started's captured media (or TYPEBOOK_MEDIA_ROOT).
   --package-source <built>=<source>     A built package directory and the sources compiled into it.
   --fixed-sources                       (build) Pages for hosting: their sources never change, so they never
-                                        ask for updates. vercel-output requires it.`
+                                        ask for updates. vercel-output requires it.
+  --noindex                             (vercel-output) Send X-Robots-Tag: noindex, nofollow on every route.
+  --redirects <file>                    (vercel-output) Merge vercel.json-style redirects before static routes.
+  --static-only                         (vercel-output) Emit static files and config.json without the query function.`
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -37,6 +40,9 @@ const { positionals, values } = parseArgs({
     // A built package directory and the sources compiled into it, as `dist/reference-host=examples/reference-app`.
     'package-source': { type: 'string', multiple: true },
     'fixed-sources': { type: 'boolean' },
+    noindex: { type: 'boolean' },
+    redirects: { type: 'string' },
+    'static-only': { type: 'boolean' },
     help: { type: 'boolean' },
   },
 })
@@ -86,20 +92,28 @@ try {
   if (command === 'vercel-output') {
     if (values.config !== undefined) throw new Error('vercel-output uses the build\'s configuration; pass --config when building')
     const out = path.resolve(values.out ?? '.vercel/output')
-    const report = await writeVercelOutput({ site: target, root: values.root, out })
+    const redirects = values.redirects ? await readVercelRedirects(path.resolve(values.redirects)) : undefined
+    const staticOnly = values['static-only'] ?? false
+    const noindex = values.noindex ?? false
+    const report = await writeVercelOutput({ site: target, root: values.root, out, noindex, redirects, staticOnly })
     const megabytes = (bytes: number) => (bytes / 1048576).toFixed(1)
     console.log(`Wrote ${out} in ${((performance.now() - started) / 1000).toFixed(1)}s`)
     console.log(`  static: ${report.staticFiles} files, ${megabytes(report.staticBytes)} MB`)
-    console.log(`  function: ${report.functionFiles} files, ${megabytes(report.functionBytes)} MB, for ${report.projects} projects and ${report.compilerFiles} compiler files`)
-    const parts = { compiler: 'native compiler and its libraries', dependencies: 'installed declarations and package manifests', project: 'project sources and inputs', handler: 'bundled handler', site: 'build manifest and captured media', settings: 'inventory and host settings' } as const
-    for (const [part, label] of Object.entries(parts)) {
-      const { files, bytes } = report.functionParts[part as keyof typeof parts]
-      console.log(`    ${label}: ${files} files, ${megabytes(bytes)} MB`)
+    if (staticOnly) {
+      console.log(`  mode: static-only (no query function)`)
+      console.log(`  output sha256 ${report.outputDigest}`)
+    } else {
+      console.log(`  function: ${report.functionFiles} files, ${megabytes(report.functionBytes)} MB, for ${report.projects} projects and ${report.compilerFiles} compiler files`)
+      const parts = { compiler: 'native compiler and its libraries', dependencies: 'installed declarations and package manifests', project: 'project sources and inputs', handler: 'bundled handler', site: 'build manifest and captured media', settings: 'inventory and host settings' } as const
+      for (const [part, label] of Object.entries(parts)) {
+        const { files, bytes } = report.functionParts[part as keyof typeof parts]
+        console.log(`    ${label}: ${files} files, ${megabytes(bytes)} MB`)
+      }
+      if (report.functionLinks) console.log(`    package links the compiler resolves through: ${report.functionLinks}`)
+      console.log(`  function sha256 ${report.functionDigest}, output sha256 ${report.outputDigest}`)
+      console.log(`  compiler: the ${report.platform} build the site was built with`)
+      if (!report.deployable) console.log(`  Vercel functions run Linux: this output is for local emulation. Build on linux x64 for a deployable output.`)
     }
-    if (report.functionLinks) console.log(`    package links the compiler resolves through: ${report.functionLinks}`)
-    console.log(`  function sha256 ${report.functionDigest}, output sha256 ${report.outputDigest}`)
-    console.log(`  compiler: the ${report.platform} build the site was built with`)
-    if (!report.deployable) console.log(`  Vercel functions run Linux: this output is for local emulation. Build on linux x64 for a deployable output.`)
   } else if (command === 'build') {
     const report = await buildSite({
       root: path.resolve(target),

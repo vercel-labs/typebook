@@ -1,6 +1,13 @@
+@layer axm.typebook.reset {
+*:not([data-axm-mechanical]) {
+  box-sizing: border-box;
+}
+}
+
+@layer axm.typebook.base {
 /* Tokens bind to the solved Axiomatic Color surface on html.surface-page; light-dark() follows color-scheme. */
 :root {
-  /* Overrides @design-axioms/color@0.1.0-alpha.0's hardcoded :root { color-scheme: light; } so System follows the OS. */
+  /* Overrides @design-axioms/color's default :root { color-scheme: light; } in axm.tokens so System follows the OS. */
   color-scheme: light dark;
   --color-background: var(--axm-surface);
   --color-background-secondary: var(--reader-surface-secondary);
@@ -43,17 +50,10 @@
   --code-ui-scheme: dark;
 }
 
-* {
-  box-sizing: border-box;
-}
 html {
   scroll-padding-top: calc(var(--header-height) + 1rem);
   /* A classic scrollbar's space is kept on short pages too, so the layout stays put between pages. */
   scrollbar-gutter: stable;
-}
-html.surface-page {
-  /* Suppress @design-axioms/color@0.1.0-alpha.0's 0.3s background transition so theme changes paint together. */
-  transition: none;
 }
 body {
   margin: 0;
@@ -77,13 +77,15 @@ a {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
-.content a:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-:is(a, button, summary):focus-visible {
-  outline: 2px solid var(--color-link);
-  outline-offset: 3px;
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .skip-link {
   position: absolute;
@@ -95,6 +97,17 @@ a {
 }
 .skip-link:focus {
   top: 0.5rem;
+}
+}
+
+@layer axm.typebook.components {
+.content a:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+:is(a, button, summary):focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 3px;
 }
 
 /* Header: one rhythm across every section. */
@@ -211,11 +224,20 @@ a {
   color: var(--color-text);
   background: var(--color-background-secondary);
 }
+@media (pointer: coarse) {
+  .site-header {
+    /* 44px touch targets around 18px glyphs keep the glyph aligned with the page edge. */
+    --control-inset: 13px;
+  }
+  .header-control {
+    width: 44px;
+    height: 44px;
+  }
+}
 .theme-menu {
-  position-area: block-end span-inline-start;
-  position-try-fallbacks: flip-block;
-  inset: auto;
-  margin: 0.375rem 0;
+  position: fixed;
+  inset: calc(var(--header-height) + 0.375rem) 1rem auto auto;
+  margin: 0;
   padding: 0.25rem;
   border: 1px solid var(--color-accent);
   border-radius: 6px;
@@ -223,13 +245,29 @@ a {
   color: var(--color-text);
   box-shadow: 0 4px 16px #00000014;
 }
-.theme-menu button {
+@supports (position-area: block-end) {
+  .theme-menu {
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    margin: 0.375rem 0;
+  }
+}
+.theme-choices {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.theme-choice {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
   padding: 0.375rem 0.75rem;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
   color: inherit;
@@ -237,9 +275,26 @@ a {
   font-size: 0.875rem;
   cursor: pointer;
 }
-.theme-menu button:hover,
-.theme-menu button[aria-pressed='true'] {
+.theme-choice > svg {
+  flex: none;
+}
+.theme-choice input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.theme-choice:hover,
+.theme-choice:has(input:checked) {
   background: var(--color-background-secondary);
+}
+.theme-choice:has(input:checked) {
+  font-weight: 600;
+}
+.theme-choice:has(input:focus-visible) {
+  outline: 2px solid var(--color-link);
+  outline-offset: -2px;
 }
 
 /*
@@ -259,28 +314,32 @@ a {
   padding: 1.5rem 28px 4rem;
 }
 /* Pin 2-col layout to the start edge so switching between 3-col (API/Getting started) and 2-col (Files/Home) never jumps sideways. */
-.page-layout[data-axm='Shell'][data-axm-shell-regions='2'] {
+.page-layout[data-axm='Shell' i][data-axm-shell-regions='2'] {
   justify-content: start;
 }
 .site-menu,
 .page-menu {
-  position: fixed;
-  inset: calc(var(--header-height) + 0.5rem) auto auto 1rem;
-  width: min(21rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - var(--header-height) - 2rem);
   margin: 0;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--color-accent);
-  border-radius: 0.5rem;
-  background: var(--color-background);
   color: var(--color-text);
-  box-shadow: 0 8px 24px #0002;
   overflow: auto;
   font-size: 0.8125rem;
   scrollbar-width: thin;
   scrollbar-color: var(--color-accent) transparent;
 }
-.page-menu {
+/* Disclosed popover chrome applies only when not docked so Shell's docked geometry in axm.layout stays intact. */
+.site-menu:is(:not([data-axm-shell-state='docked']), :popover-open),
+.page-menu:is(:not([data-axm-shell-state='docked']), :popover-open) {
+  position: fixed;
+  inset: calc(var(--header-height) + 0.5rem) auto auto 1rem;
+  width: min(21rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - var(--header-height) - 2rem);
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 0.5rem;
+  background: var(--color-background);
+  box-shadow: 0 8px 24px #0002;
+}
+.page-menu:is(:not([data-axm-shell-state='docked']), :popover-open) {
   inset-inline: auto 1rem;
 }
 .site-menu-header {
@@ -309,11 +368,11 @@ a {
 }
 /* Frame-0 pre-paint docking rules strictly scoped before Shell sets data-axm-shell-regions. */
 @media (min-width: 932px) {
-  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) {
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) {
     grid-template-columns: var(--axm-nav-rail) minmax(var(--axm-prose-min), var(--axm-prose-max));
     justify-content: start;
   }
-  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #site-menu:not(:popover-open):not([hidden]) {
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) > #site-menu:not(:popover-open):not([hidden]) {
     grid-area: 1 / 1;
     display: block;
     position: sticky;
@@ -329,21 +388,21 @@ a {
     background: transparent;
     box-shadow: none;
   }
-  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #site-menu:not(:popover-open):not([hidden]):has(.reader-settings) {
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) > #site-menu:not(:popover-open):not([hidden]):has(.reader-settings) {
     display: flex;
     flex-direction: column;
     height: calc(100dvh - var(--header-height) - 3rem);
   }
-  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #content {
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) > #content {
     grid-area: 1 / 2;
   }
 }
 @media (min-width: 1184px) {
-  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]):has(> #page-menu:not([hidden])) {
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]):has(> #page-menu:not([hidden])) {
     grid-template-columns: var(--axm-nav-rail) minmax(var(--axm-prose-min), var(--axm-prose-max)) var(--axm-outline-rail);
     justify-content: center;
   }
-  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #page-menu:not(:popover-open):not([hidden]) {
+  :root:not([data-navigation-collapsed]) .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) > #page-menu:not(:popover-open):not([hidden]) {
     grid-area: 1 / 3;
     display: block;
     position: sticky;
@@ -359,19 +418,19 @@ a {
     background: transparent;
     box-shadow: none;
   }
-  :root:not([data-navigation-collapsed]) body:has(.page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #page-menu:not([hidden])) .outline-trigger {
+  :root:not([data-navigation-collapsed]) body:has(.page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) > #page-menu:not([hidden])) .outline-trigger {
     display: none;
   }
 }
 @media (min-width: 908px) {
-  :root[data-navigation-collapsed] .page-layout[data-axm='Shell']:not([data-axm-shell-regions]):has(> #page-menu:not([hidden])) {
+  :root[data-navigation-collapsed] .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]):has(> #page-menu:not([hidden])) {
     grid-template-columns: minmax(var(--axm-prose-min), var(--axm-prose-max)) var(--axm-outline-rail);
     justify-content: center;
   }
-  :root[data-navigation-collapsed] .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #content {
+  :root[data-navigation-collapsed] .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) > #content {
     grid-area: 1 / 1;
   }
-  :root[data-navigation-collapsed] .page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #page-menu:not(:popover-open):not([hidden]) {
+  :root[data-navigation-collapsed] .page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) > #page-menu:not(:popover-open):not([hidden]) {
     grid-area: 1 / 2;
     display: block;
     position: sticky;
@@ -387,7 +446,7 @@ a {
     background: transparent;
     box-shadow: none;
   }
-  :root[data-navigation-collapsed] body:has(.page-layout[data-axm='Shell']:not([data-axm-shell-regions]) > #page-menu:not([hidden])) .outline-trigger {
+  :root[data-navigation-collapsed] body:has(.page-layout[data-axm='Shell' i]:not([data-axm-shell-regions]) > #page-menu:not([hidden])) .outline-trigger {
     display: none;
   }
 }
@@ -443,6 +502,9 @@ a {
   animation-duration: 100ms;
 }
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
@@ -738,13 +800,6 @@ a {
     transition: none;
   }
 }
-@media (forced-colors: active) {
-  .tree-icon,
-  .file-tree-chevron {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
-}
 /* Names stay on one line, as in the original; a deep tree scrolls sideways in its panel. */
 .site-menu .file-tree {
   min-width: max-content;
@@ -794,13 +849,6 @@ a {
   mask: var(--glyph) center / 100% 100% no-repeat;
   --glyph: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2'/><path d='M6.453 15h11.094M8.5 2h7'/></svg>");
 }
-@media (forced-colors: active) {
-  .tree-doc-hint,
-  .tree-test-hint {
-    forced-color-adjust: none;
-    background: CanvasText;
-  }
-}
 .file-tree :is(summary, .file-tree-file):hover {
   background: var(--color-background-secondary);
 }
@@ -848,14 +896,6 @@ a {
  * path as a breadcrumb ending in its own name, then a rule and its actions. The
  * full path is the heading for assistive technology.
  */
-axiomatic-layout {
-  display: block;
-  container-type: inline-size;
-  min-inline-size: 0;
-}
-axiomatic-layout[hidden] {
-  display: none;
-}
 axiomatic-layout:has(> .file-heading) {
   margin-bottom: 20px;
 }
@@ -2486,14 +2526,6 @@ axiomatic-layout > .chapter-nav {
 .prose a.figure-annotation.region:is(:hover, :focus-visible, :target) {
   background: color-mix(in srgb, var(--annotation-color) 12%, transparent);
 }
-@media (forced-colors: active) {
-  .prose a.figure-annotation {
-    border-color: LinkText;
-  }
-  .prose .figure-annotation-number {
-    border: 1px solid ButtonText;
-  }
-}
 
 /* A name in source the reader can inspect. */
 .inspectable {
@@ -2676,11 +2708,6 @@ harness-source-tabs { display: block; min-inline-size: 0; }
   color: var(--color-text);
   box-shadow: var(--code-ui-shadow);
   font: inherit;
-}
-@position-try --source-picker-viewport {
-  inset-block: 12px;
-  margin-block: 0;
-  align-self: center;
 }
 .source-file-picker .picker-heading {
   display: flex;
@@ -2901,6 +2928,43 @@ html:not(.callout-navigation) .prose :is(.code-callout-badge, .code-callout-refe
 html:not(.callout-navigation) .code-callout-line:has(.code-callout-badge:target) {
   background: color-mix(in srgb, var(--annotation-color) 18%, transparent);
 }
+}
+
+@position-try --source-picker-viewport {
+  inset-block: 12px;
+  margin-block: 0;
+  align-self: center;
+}
+
+@layer axm.regimes {
 @media (forced-colors: active) {
-  .prose .code-callout-badge, .prose .code-callout-reference { border: 1px solid LinkText; }
+  .theme-choice:has(input:checked) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .theme-choice:has(input:focus-visible) {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+  .tree-icon,
+  .file-tree-chevron,
+  .tree-doc-hint,
+  .tree-test-hint {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .prose a.figure-annotation {
+    border-color: LinkText;
+  }
+  .prose .figure-annotation-number {
+    border: 1px solid ButtonText;
+  }
+  .prose .code-callout-badge,
+  .prose .code-callout-reference {
+    border: 1px solid LinkText;
+  }
+}
 }

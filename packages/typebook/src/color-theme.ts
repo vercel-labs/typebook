@@ -55,6 +55,7 @@ export function readerColorStylesheet(): string {
     ...DEFAULT_CONFIG.options,
     selector: ':root',
     keyColors,
+    layer: 'axm',
   })
 
   const lightWorkspace = requireSurface(solved.light.surfaces, 'workspace', 'light')
@@ -68,7 +69,7 @@ export function readerColorStylesheet(): string {
     'var(--axm-key-accent-hue)',
   )
 
-  const hcLines: string[] = []
+  const regimeLines: string[] = []
   if (
     lightWorkspace.lightnessHighContrast !== undefined &&
     darkWorkspace.lightnessHighContrast !== undefined &&
@@ -87,27 +88,33 @@ export function readerColorStylesheet(): string {
       'var(--axm-key-accent-chroma)',
       'var(--axm-key-accent-hue)',
     )
-    hcLines.push(
-      '@media (prefers-contrast: more), (prefers-contrast: custom) {',
-      '  .surface-page {',
-      `    --reader-surface-secondary: ${hcSecondarySurface};`,
-      `    --reader-link-accent: ${hcLinkAccent};`,
+    regimeLines.push(
+      '  @media (prefers-contrast: more), (prefers-contrast: custom) {',
+      '    .surface-page {',
+      `      --reader-surface-secondary: ${hcSecondarySurface};`,
+      `      --reader-link-accent: ${hcLinkAccent};`,
+      '    }',
       '  }',
-      '}',
     )
   }
+  regimeLines.push(
+    '  @media (forced-colors: active) {',
+    '    .surface-page {',
+    '      --reader-surface-secondary: Canvas;',
+    '    }',
+    '  }',
+  )
 
   const bridge = [
     '/* Reader secondary surface and chromatic link on a neutral surface. */',
-    '.surface-page {',
-    `  --reader-surface-secondary: ${secondarySurface};`,
-    `  --reader-link-accent: ${linkAccent};`,
-    '}',
-    ...hcLines,
-    '@media (forced-colors: active) {',
+    '@layer axm.typebook.base {',
     '  .surface-page {',
-    '    --reader-surface-secondary: Canvas;',
+    `    --reader-surface-secondary: ${secondarySurface};`,
+    `    --reader-link-accent: ${linkAccent};`,
     '  }',
+    '}',
+    '@layer axm.regimes {',
+    ...regimeLines,
     '}',
   ].join('\n')
 

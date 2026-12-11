@@ -30,7 +30,7 @@ function mountSourcePicker(explorer: HTMLElement): SourcePickerController {
 
   const marksFor = (index: number) => members.map((_, at) => at === index)
   const more: More = installMore(
-    { row, trigger, parking, members },
+    { row, trigger, panel: parking, members },
     marksFor(current),
   )
 

@@ -170,5 +170,5 @@ test('breaks with differing flat/source whitespace emit data-axm-inline="source"
 
   const assets = await bundleAssets({ sourcemap: false })
   const css = assets.get('reader.css')!.body.toString('utf8')
-  assert.match(css, /:where\(\.code-block\)\s*\{[\s\S]*\[data-axm-inline=group\][\s\S]*\[data-axm-inline=source\]/)
+  assert.match(css, /@layer axm\.layout\s*\{\s*@scope \(\.code-block\) to \(\.axm-specimen\)\s*\{[\s\S]*\[data-axm-inline=group\][\s\S]*\[data-axm-inline=source\]/)
 })

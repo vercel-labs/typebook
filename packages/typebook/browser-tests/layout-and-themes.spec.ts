@@ -166,9 +166,11 @@ test.describe('without JavaScript', () => {
 
 test.describe('themes', () => {
   const themeButton = (page: Page) => page.locator('.theme-trigger')
+  const themeRadio = (page: Page, theme: 'Light' | 'Dark' | 'System') =>
+    page.locator('#theme-menu').getByRole('radio', { name: theme })
   const choose = async (page: Page, theme: 'Light' | 'Dark' | 'System') => {
     await themeButton(page).click()
-    await page.locator('#theme-menu').getByRole('button', { name: theme }).click()
+    await themeRadio(page, theme).click()
     await expect(page.locator('#theme-menu')).toBeHidden()
     await expect(themeButton(page)).toHaveAccessibleName(`Theme: ${theme}`)
   }
@@ -177,6 +179,7 @@ test.describe('themes', () => {
     await page.emulateMedia({ colorScheme: 'light' })
     await page.goto('index.html')
     await expect(themeButton(page)).toHaveAccessibleName('Theme: System')
+    await expect(page.locator('aside#site-menu, aside#page-menu')).toHaveCount(0)
     const light = await themeColor(page, '--color-background')
 
     await choose(page, 'Dark')
@@ -184,8 +187,23 @@ test.describe('themes', () => {
     const dark = await themeColor(page, '--color-background')
     expect(dark).not.toBe(light)
     await themeButton(page).click()
-    await expect(page.locator('#theme-menu').getByRole('button', { name: 'Dark' })).toHaveAttribute('aria-pressed', 'true')
+    const group = page.locator('#theme-menu').getByRole('group', { name: 'Theme' })
+    await expect(group).toBeVisible()
+    await expect(themeRadio(page, 'Dark')).toBeChecked()
+    await expect(themeRadio(page, 'Light')).not.toBeChecked()
+    await expect(themeRadio(page, 'System')).not.toBeChecked()
+
+    // Arrow keys cycle native radio options live without closing the popover prematurely.
+    await themeRadio(page, 'Dark').focus()
+    await page.keyboard.press('ArrowDown')
+    await expect(themeRadio(page, 'System')).toBeChecked()
+    await expect(page.locator('#theme-menu')).toBeVisible()
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme')
+    await page.keyboard.press('ArrowUp')
+    await expect(themeRadio(page, 'Dark')).toBeChecked()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await page.keyboard.press('Escape')
+    await expect(page.locator('#theme-menu')).toBeHidden()
 
     await page.goto('functions/index.deliver.html')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -196,6 +214,42 @@ test.describe('themes', () => {
     expect(await themeColor(page, '--color-background')).toBe(light)
     await page.emulateMedia({ colorScheme: 'dark' })
     expect(await themeColor(page, '--color-background')).toBe(dark)
+  })
+
+  test('forced colors preserves active theme distinction and @scope applies axiomatic-layout container styles', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' })
+    await page.goto('modules/index.html')
+
+    // Verify top-level <axiomatic-layout> gets display: block and container-type: inline-size from @scope.
+    const layoutStyles = await page.locator('axiomatic-layout').first().evaluate((el) => {
+      const style = getComputedStyle(el)
+      return { display: style.display, containerType: style.containerType }
+    })
+    expect(layoutStyles.display).toBe('block')
+    expect(layoutStyles.containerType).toBe('inline-size')
+
+    // Verify axm.regimes outranks axm.typebook.* under forced-colors across all engines:
+    // both the surface-page bridge (--reader-surface-secondary: Canvas) and the checked theme option.
+    const secondary = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--reader-surface-secondary').trim(),
+    )
+    expect(secondary).toBe('Canvas')
+
+    await themeButton(page).click()
+    await expect(themeRadio(page, 'System')).toBeChecked()
+    const [checkedBorder, uncheckedBorder, checkedOutline] = await page.evaluate(() => {
+      const choices = [...document.querySelectorAll<HTMLLabelElement>('#theme-menu .theme-choice')]
+      const checked = choices.find((label) => label.querySelector('input:checked'))!
+      const unchecked = choices.find((label) => !label.querySelector('input:checked'))!
+      return [
+        getComputedStyle(checked).borderColor,
+        getComputedStyle(unchecked).borderColor,
+        getComputedStyle(checked).outlineStyle,
+      ]
+    })
+    expect(checkedBorder).not.toBe(uncheckedBorder)
+    expect(checkedOutline).toBe('solid')
+    await page.keyboard.press('Escape')
   })
 
   for (const theme of ['Light', 'Dark'] as const) {

@@ -199,3 +199,23 @@ code {
 .role {
   position: relative;
 }
+@media (forced-colors: active) {
+  .spine::before,
+  .roles::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .dot.current {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+  }
+  .role[aria-pressed='true'] {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+  }
+  .role[aria-pressed='true']:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

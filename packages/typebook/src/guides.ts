@@ -680,7 +680,7 @@ function sourceExplorer(
     `<harness-source-tabs><nav class="source-file-row" data-source-row aria-label="Files in ${escapeHtml(directoryName)}" tabindex="-1">` +
     tabs +
     `<button type="button" class="source-more-trigger" id="${id}-more" data-source-more popovertarget="${id}-picker" aria-label="All files in ${escapeHtml(directoryName)}"><span>More</span>${actionIcon('chevron-right')}</button>` +
-    `<div class="source-tabs-parking" data-source-parking></div>` +
+    `<div class="source-tabs-parking" data-source-parking popover="manual" aria-hidden="true"></div>` +
     `</nav></harness-source-tabs>`
   const picker =
     `<div class="source-file-picker" id="${id}-picker" data-file-picker popover="auto" role="group" aria-labelledby="${id}-picker-title">` +

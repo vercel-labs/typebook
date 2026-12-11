@@ -26,19 +26,245 @@ export function functionSettings(architecture: 'x86_64' | 'arm64') {
   return { runtime: 'nodejs24.x', handler: 'handler.mjs', launcherType: 'Nodejs', architecture, memory: 4096, maxDuration: 120 } as const
 }
 
+/** A `vercel.json`-style redirect entry compiled into a Build Output API v3 route. */
+export interface VercelRedirect {
+  readonly source: string
+  readonly destination: string
+  readonly permanent?: boolean | undefined
+  readonly statusCode?: number | undefined
+  readonly has?: readonly Record<string, unknown>[] | undefined
+  readonly missing?: readonly Record<string, unknown>[] | undefined
+}
+
+/** One entry in Build Output API v3 `config.json` `routes`. */
+export type VercelOutputRoute =
+  | { readonly handle: 'filesystem' }
+  | {
+      readonly src: string
+      readonly dest?: string | undefined
+      readonly headers?: Readonly<Record<string, string>> | undefined
+      readonly status?: number | undefined
+      readonly continue?: boolean | undefined
+      readonly has?: readonly Record<string, unknown>[] | undefined
+      readonly missing?: readonly Record<string, unknown>[] | undefined
+    }
+
+export interface OutputRoutesOptions {
+  /** Emit `X-Robots-Tag: noindex, nofollow` on every route. Off by default. */
+  readonly noindex?: boolean | undefined
+  /** Omit the `/_reader/query` rewrite route (for static-only outputs). */
+  readonly staticOnly?: boolean | undefined
+  /** `vercel.json`-style redirects placed before filesystem/static routes. */
+  readonly redirects?: readonly VercelRedirect[] | undefined
+}
+
+const redirectStatuses = new Set([301, 302, 303, 307, 308])
+
+function readBalancedParens(text: string, openIndex: number): number {
+  let depth = 1
+  let i = openIndex + 1
+  let inCharClass = false
+  while (i < text.length && depth > 0) {
+    const ch = text[i]
+    if (ch === '\\') {
+      i += 2
+      continue
+    }
+    if (ch === '[' && !inCharClass) inCharClass = true
+    else if (ch === ']' && inCharClass) inCharClass = false
+    else if (!inCharClass) {
+      if (ch === '(') depth++
+      else if (ch === ')') depth--
+    }
+    i++
+  }
+  if (depth !== 0) throw new Error(`Unbalanced parentheses in redirect source: ${text}`)
+  return i - 1
+}
+
+function escapeRegexLiteral(ch: string): string {
+  return /[.*+?^${}()|[\]\\]/.test(ch) ? `\\${ch}` : ch
+}
+
 /**
- * Routing (Build Output API v3, `config.json`): every page and asset is a
- * static file; the reader's three questions go to the query function.
- * `_reader/events` (source edits) has no meaning for a deployment and is a
- * 404. Hosted pages declare fixed sources and never subscribe to that stream.
+ * Compiles one `vercel.json`-style redirect into a Build Output API v3 route
+ * (`{ src, headers: { Location }, status }`). Supports literal paths, named
+ * parameters (`:slug`, `:path*`, `:path+`, `:slug?`), custom regex parameters
+ * (`/:path(concepts(?:/.*)?)`), and unnamed capture groups.
  */
-export const outputRoutes = [
-  // As the original publication: the documentation is not for search engines.
-  { src: '^/(.*)$', headers: { 'X-Robots-Tag': 'noindex, nofollow' }, continue: true },
+export function compileVercelRedirect(redirect: VercelRedirect): Exclude<VercelOutputRoute, { readonly handle: 'filesystem' }> {
+  if (typeof redirect.source !== 'string' || !redirect.source.startsWith('/'))
+    throw new Error(`Redirect source must start with "/": got ${JSON.stringify(redirect.source)}`)
+  if (typeof redirect.destination !== 'string' || redirect.destination.length === 0)
+    throw new Error(`Redirect destination must be a non-empty string for source ${redirect.source}`)
+  const status =
+    redirect.statusCode !== undefined
+      ? redirect.statusCode
+      : redirect.permanent === false
+        ? 307
+        : 308
+  if (!redirectStatuses.has(status))
+    throw new Error(`Redirect statusCode must be one of 301, 302, 303, 307, 308; got ${String(status)} for source ${redirect.source}`)
+
+  const { source } = redirect
+  const paramNames = new Set<string>()
+  let pattern = '^'
+  let i = 0
+  while (i < source.length) {
+    const ch = source[i]!
+    if (ch === '\\' && i + 1 < source.length) {
+      pattern += `\\${source[i + 1]!}`
+      i += 2
+      continue
+    }
+    const precededBySlash = ch === '/' && source[i + 1] === ':'
+    if (ch === ':' || precededBySlash) {
+      const colonAt = precededBySlash ? i + 1 : i
+      const nameMatch = /^[A-Za-z_][A-Za-z0-9_]*/.exec(source.slice(colonAt + 1))
+      if (nameMatch) {
+        const name = nameMatch[0]
+        let cursor = colonAt + 1 + name.length
+        let customRegex: string | undefined
+        if (source[cursor] === '(') {
+          const closeAt = readBalancedParens(source, cursor)
+          customRegex = source.slice(cursor + 1, closeAt)
+          cursor = closeAt + 1
+        }
+        const maybeMod = source[cursor]
+        const modifier = maybeMod === '*' || maybeMod === '+' || maybeMod === '?' ? maybeMod : undefined
+        if (modifier) cursor++
+        paramNames.add(name)
+
+        if (precededBySlash && modifier === '*' && customRegex === undefined) {
+          pattern += `(?:/(?<${name}>.*))?`
+        } else if (precededBySlash && modifier === '?' && customRegex === undefined) {
+          pattern += `(?:/(?<${name}>[^/]+))?`
+        } else if (precededBySlash && modifier === '?' && customRegex !== undefined) {
+          pattern += `(?:/(?<${name}>${customRegex}))?`
+        } else if (precededBySlash && modifier === '*' && customRegex !== undefined) {
+          pattern += `(?:/(?<${name}>(?:${customRegex})(?:/(?:${customRegex}))*))?`
+        } else if (precededBySlash && modifier === '+' && customRegex !== undefined) {
+          pattern += `/(?<${name}>(?:${customRegex})(?:/(?:${customRegex}))*)`
+        } else {
+          if (precededBySlash) pattern += '/'
+          if (customRegex !== undefined) {
+            if (modifier === '+') pattern += `(?<${name}>(?:${customRegex})+)`
+            else if (modifier === '*') pattern += `(?<${name}>(?:${customRegex})*)`
+            else if (modifier === '?') pattern += `(?<${name}>${customRegex})?`
+            else pattern += `(?<${name}>${customRegex})`
+          } else if (modifier === '*') {
+            pattern += `(?<${name}>.*)`
+          } else if (modifier === '+') {
+            pattern += `(?<${name}>.+)`
+          } else if (modifier === '?') {
+            pattern += `(?<${name}>[^/]+)?`
+          } else {
+            pattern += `(?<${name}>[^/]+)`
+          }
+        }
+        i = cursor
+        continue
+      }
+    }
+    if (ch === '(') {
+      const closeAt = readBalancedParens(source, i)
+      pattern += source.slice(i, closeAt + 1)
+      i = closeAt + 1
+      continue
+    }
+    pattern += escapeRegexLiteral(ch)
+    i++
+  }
+  pattern += '$'
+  try {
+    new RegExp(pattern)
+  } catch (error) {
+    throw new Error(`Redirect source ${JSON.stringify(source)} compiled to invalid regex ${JSON.stringify(pattern)}`, { cause: error })
+  }
+
+  for (const condition of redirect.has ?? []) {
+    if (typeof condition['value'] === 'string') {
+      for (const match of condition['value'].matchAll(/\(\?<([A-Za-z_][A-Za-z0-9_]*)>/g))
+        if (match[1]) paramNames.add(match[1])
+    } else if (typeof condition['key'] === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(condition['key'])) {
+      paramNames.add(condition['key'])
+    }
+  }
+
+  // Only consume `*`/`+` splat suffixes in destinations so `?` stays intact as a query delimiter.
+  const location = redirect.destination.replace(/:([A-Za-z_][A-Za-z0-9_]*)(?:([*+])|(?![A-Za-z0-9_]))/g, (full, name: string) =>
+    paramNames.has(name) ? `$${name}` : full,
+  )
+  return {
+    src: pattern,
+    headers: { Location: location },
+    status,
+    ...(redirect.has ? { has: redirect.has } : {}),
+    ...(redirect.missing ? { missing: redirect.missing } : {}),
+  }
+}
+
+/**
+ * Reads `vercel.json`-style redirects from a JSON file (either a `vercel.json`
+ * object containing a `redirects` array, or a top-level JSON array of redirect
+ * entries).
+ */
+export async function readVercelRedirects(file: string): Promise<readonly VercelRedirect[]> {
+  const parsed: unknown = JSON.parse(await readFile(file, 'utf8'))
+  const raw = Array.isArray(parsed)
+    ? parsed
+    : typeof parsed === 'object' && parsed !== null && 'redirects' in parsed && Array.isArray((parsed as { redirects: unknown }).redirects)
+      ? (parsed as { redirects: unknown[] }).redirects
+      : undefined
+  if (!raw) throw new Error(`${file} must be a JSON array of redirects or an object with a "redirects" array`)
+  return raw.map((entry, index) => {
+    if (typeof entry !== 'object' || entry === null)
+      throw new Error(`${file}: redirects[${index}] must be an object`)
+    const record = entry as Record<string, unknown>
+    if (typeof record['source'] !== 'string' || typeof record['destination'] !== 'string')
+      throw new Error(`${file}: redirects[${index}] must have string "source" and "destination" fields`)
+    if (record['permanent'] !== undefined && typeof record['permanent'] !== 'boolean')
+      throw new Error(`${file}: redirects[${index}].permanent must be a boolean`)
+    if (record['statusCode'] !== undefined && typeof record['statusCode'] !== 'number')
+      throw new Error(`${file}: redirects[${index}].statusCode must be a number`)
+    const redirect: VercelRedirect = {
+      source: record['source'],
+      destination: record['destination'],
+      ...(record['permanent'] !== undefined ? { permanent: record['permanent'] } : {}),
+      ...(record['statusCode'] !== undefined ? { statusCode: record['statusCode'] } : {}),
+      ...(Array.isArray(record['has']) ? { has: record['has'] as readonly Record<string, unknown>[] } : {}),
+      ...(Array.isArray(record['missing']) ? { missing: record['missing'] as readonly Record<string, unknown>[] } : {}),
+    }
+    compileVercelRedirect(redirect)
+    return redirect
+  })
+}
+
+/**
+ * Routing (Build Output API v3, `config.json`): optional `noindex` header and
+ * user redirects run before `handle: "filesystem"` static assets; the reader's
+ * three query endpoints fall through to the query function unless `staticOnly`
+ * is set. `_reader/events` (source edits) has no meaning for a deployment and
+ * is a 404. Hosted pages declare fixed sources and never subscribe to it.
+ */
+export function buildOutputRoutes(options: OutputRoutesOptions = {}): readonly VercelOutputRoute[] {
+  const routes: VercelOutputRoute[] = []
+  if (options.noindex) {
+    routes.push({ src: '^/(.*)$', headers: { 'X-Robots-Tag': 'noindex, nofollow' }, continue: true })
+  }
+  for (const redirect of options.redirects ?? []) {
+    routes.push(compileVercelRedirect(redirect))
+  }
   // The search catalog is JSON written without an extension.
-  { src: '^/_reader/search-catalog$', headers: { 'Content-Type': 'application/json; charset=utf-8' }, continue: true },
-  { src: '^/_reader/(inspection|expansion|update)$', dest: '/_reader/query?route=$1' },
-] as const
+  routes.push({ src: '^/_reader/search-catalog$', headers: { 'Content-Type': 'application/json; charset=utf-8' }, continue: true })
+  routes.push({ handle: 'filesystem' })
+  if (!options.staticOnly) {
+    routes.push({ src: '^/_reader/(inspection|expansion|update)$', dest: '/_reader/query?route=$1' })
+  }
+  return routes
+}
+
+export const outputRoutes: readonly VercelOutputRoute[] = buildOutputRoutes()
 
 export interface VercelOutputOptions {
   /** A site `build` wrote. */
@@ -46,6 +272,12 @@ export interface VercelOutputOptions {
   /** The project it was built from; by default, as its manifest records. */
   readonly root?: string | undefined
   readonly out: string
+  /** Emit `X-Robots-Tag: noindex, nofollow` on every route. Off by default. */
+  readonly noindex?: boolean | undefined
+  /** `vercel.json`-style redirects compiled into `config.json` before filesystem routes. */
+  readonly redirects?: readonly VercelRedirect[] | undefined
+  /** Emit `.vercel/output/static` and `config.json` without packaging `functions/_reader/query.func`. */
+  readonly staticOnly?: boolean | undefined
 }
 
 export interface VercelOutputReport {
@@ -205,19 +437,25 @@ export function isOwned(file: string): boolean {
  * found in the project (`compilerInputs`).
  */
 export async function writeVercelOutput(options: VercelOutputOptions): Promise<VercelOutputReport> {
+  const staticOnly = options.staticOnly ?? false
+  const routes = buildOutputRoutes({ noindex: options.noindex, staticOnly, redirects: options.redirects })
   const site = path.resolve(options.site)
   const manifest = await readBuildManifest(site)
   // Hosted pages must know their sources never change, or each Back would ask the function for an update.
   if (manifest.settings.sources !== 'fixed') throw new Error(`${site} was not built for hosting; build it with --fixed-sources`)
-  const root = path.resolve(site, options.root ?? manifest.root)
-  // The function holds the compiler build the site was built with, and answers only with it.
-  const compiler = builtCompiler(manifest.compiler)
-  const changed = sourcesSinceBuild(manifest, new SourceTree(root, { settingsFile: manifest.settings.settingsFile }))
-  if (changed.length) throw new Error(`The sources changed since ${site} was built: ${changed.slice(0, 8).join(', ')}. Build again.`)
-  const modules = path.join(root, 'node_modules')
-  const linked = existsSync(modules) && readdirSync(modules).find((entry) => !entry.startsWith('.') && lstatSync(path.join(modules, entry)).isSymbolicLink())
-  if (linked)
-    throw new Error(`node_modules/${linked} is a link. The root's own packages must be real directories: install the project with node-linker=hoisted (an .npmrc beside its package.json).`)
+  let root: string | undefined
+  let compiler: ReturnType<typeof builtCompiler> | undefined
+  if (!staticOnly) {
+    root = path.resolve(site, options.root ?? manifest.root)
+    // The function holds the compiler build the site was built with, and answers only with it.
+    compiler = builtCompiler(manifest.compiler)
+    const changed = sourcesSinceBuild(manifest, new SourceTree(root, { settingsFile: manifest.settings.settingsFile }))
+    if (changed.length) throw new Error(`The sources changed since ${site} was built: ${changed.slice(0, 8).join(', ')}. Build again.`)
+    const modules = path.join(root, 'node_modules')
+    const linked = existsSync(modules) && readdirSync(modules).find((entry) => !entry.startsWith('.') && lstatSync(path.join(modules, entry)).isSymbolicLink())
+    if (linked)
+      throw new Error(`node_modules/${linked} is a link. The root's own packages must be real directories: install the project with node-linker=hoisted (an .npmrc beside its package.json).`)
+  }
 
   const out = path.resolve(options.out)
   if (existsSync(out) && !existsSync(path.join(out, 'config.json')))
@@ -249,61 +487,84 @@ export async function writeVercelOutput(options: VercelOutputOptions): Promise<V
     for (const route of Object.keys(manifest.files)) await place(path.join(site, route), path.join(partial, 'static', route))
     const staticEntries = [...written.values()]
 
-    // The function.
-    const func = path.join(partial, functionPath)
-    const handler = path.join(import.meta.dirname, 'query-function.mjs')
-    if (!existsSync(handler)) throw new Error(`${handler} is missing: vercel-output runs from the packaged reader (pnpm pack builds it)`)
-    await place(handler, path.join(func, 'handler.mjs'), 'handler')
-    await place(path.join(site, manifestFile), path.join(func, manifestFile), 'site')
-    for (const route of Object.keys(manifest.files).filter((route) => route.startsWith('_capture/')))
-      await place(path.join(site, route), path.join(func, 'captures', route.slice('_capture/'.length)), 'site')
-    const { compilerFiles, projects, project, links } = await compilerInputs(root, site, manifest)
-    for (const file of project)
-      await place(path.join(root, file), path.join(func, 'project', file), file.split('/').includes('node_modules') ? 'dependencies' : 'project')
-    // A link is written relative to its own directory, so it leads to the same package wherever the function is.
-    for (const [at, target] of links) await link(path.join(func, 'project', at), path.posix.relative(path.posix.dirname(at), target) || '.')
-    for (const [from, to] of compiler.files) await place(from, path.join(func, 'node_modules', to), 'compiler')
-    const inFunction = (file: string) => file.startsWith(`${functionPath}/`)
-    const inventory: FunctionInventory = {
-      format: 2,
-      files: Object.fromEntries(
-        [...written]
-          .filter(([file]) => inFunction(file))
-          .map(([file, { sha256 }]): [string, string] => [file.slice(functionPath.length + 1), sha256])
-          .sort(([a], [b]) => (a < b ? -1 : 1)),
-      ),
-      links: Object.fromEntries([...linked].map(([file, target]): [string, string] => [file.slice(functionPath.length + 1), target]).sort(([a], [b]) => (a < b ? -1 : 1))),
-    }
-    const outside = Object.entries(inventory.links).find(([file, target]) => !leadsWithinProject(file, target))
-    if (outside) throw new Error(`The package link ${outside[0].slice('project/'.length)} leads out of the project (${outside[1]}). A function holds only what the project holds.`)
-    const inventoryBytes = Buffer.from(`${JSON.stringify(inventory, null, 2)}\n`)
-    await write(path.join(func, inventoryFile), inventoryBytes, 'settings')
-    const settings = functionSettings(compiler.platform.endsWith('-arm64') ? 'arm64' : 'x86_64')
-    await write(path.join(func, '.vc-config.json'), Buffer.from(`${JSON.stringify(settings, null, 2)}\n`), 'settings')
-    const functionEntries = [...written].filter(([file]) => inFunction(file)).map(([, entry]) => entry)
-    const functionBytes = functionEntries.reduce((total, entry) => total + entry.bytes, 0)
-    if (functionBytes > maximumFunctionBytes)
-      throw new Error(`The query function is ${(functionBytes / 1048576).toFixed(0)} MB, beyond Vercel's ${maximumFunctionBytes / 1048576} MB`)
-    const parts = Object.fromEntries((['compiler', 'dependencies', 'project', 'handler', 'site', 'settings'] as const).map((part) => {
-      const entries = functionEntries.filter((entry) => entry.part === part)
-      return [part, { files: entries.length, bytes: entries.reduce((total, entry) => total + entry.bytes, 0) }]
-    })) as VercelOutputReport['functionParts']
+    const emptyParts = (): VercelOutputReport['functionParts'] => ({
+      compiler: { files: 0, bytes: 0 },
+      dependencies: { files: 0, bytes: 0 },
+      project: { files: 0, bytes: 0 },
+      handler: { files: 0, bytes: 0 },
+      site: { files: 0, bytes: 0 },
+      settings: { files: 0, bytes: 0 },
+    })
 
-    await write(path.join(partial, 'config.json'), Buffer.from(`${JSON.stringify({ version: 3, routes: outputRoutes }, null, 2)}\n`))
+    let functionFiles = 0
+    let functionBytes = 0
+    let parts = emptyParts()
+    let functionDigest = ''
+    let projects = 0
+    let compilerFiles = 0
+
+    if (!staticOnly) {
+      // The function.
+      const func = path.join(partial, functionPath)
+      const handler = path.join(import.meta.dirname, 'query-function.mjs')
+      if (!existsSync(handler)) throw new Error(`${handler} is missing: vercel-output runs from the packaged reader (pnpm pack builds it)`)
+      await place(handler, path.join(func, 'handler.mjs'), 'handler')
+      await place(path.join(site, manifestFile), path.join(func, manifestFile), 'site')
+      for (const route of Object.keys(manifest.files).filter((route) => route.startsWith('_capture/')))
+        await place(path.join(site, route), path.join(func, 'captures', route.slice('_capture/'.length)), 'site')
+      const inputs = await compilerInputs(root!, site, manifest)
+      projects = inputs.projects
+      compilerFiles = inputs.compilerFiles
+      for (const file of inputs.project)
+        await place(path.join(root!, file), path.join(func, 'project', file), file.split('/').includes('node_modules') ? 'dependencies' : 'project')
+      // A link is written relative to its own directory, so it leads to the same package wherever the function is.
+      for (const [at, target] of inputs.links) await link(path.join(func, 'project', at), path.posix.relative(path.posix.dirname(at), target) || '.')
+      for (const [from, to] of compiler!.files) await place(from, path.join(func, 'node_modules', to), 'compiler')
+      const inFunction = (file: string) => file.startsWith(`${functionPath}/`)
+      const inventory: FunctionInventory = {
+        format: 2,
+        files: Object.fromEntries(
+          [...written]
+            .filter(([file]) => inFunction(file))
+            .map(([file, { sha256 }]): [string, string] => [file.slice(functionPath.length + 1), sha256])
+            .sort(([a], [b]) => (a < b ? -1 : 1)),
+        ),
+        links: Object.fromEntries([...linked].map(([file, target]): [string, string] => [file.slice(functionPath.length + 1), target]).sort(([a], [b]) => (a < b ? -1 : 1))),
+      }
+      const outside = Object.entries(inventory.links).find(([file, target]) => !leadsWithinProject(file, target))
+      if (outside) throw new Error(`The package link ${outside[0].slice('project/'.length)} leads out of the project (${outside[1]}). A function holds only what the project holds.`)
+      const inventoryBytes = Buffer.from(`${JSON.stringify(inventory, null, 2)}\n`)
+      await write(path.join(func, inventoryFile), inventoryBytes, 'settings')
+      const settings = functionSettings(compiler!.platform.endsWith('-arm64') ? 'arm64' : 'x86_64')
+      await write(path.join(func, '.vc-config.json'), Buffer.from(`${JSON.stringify(settings, null, 2)}\n`), 'settings')
+      const functionEntries = [...written].filter(([file]) => inFunction(file)).map(([, entry]) => entry)
+      functionFiles = functionEntries.length
+      functionBytes = functionEntries.reduce((total, entry) => total + entry.bytes, 0)
+      if (functionBytes > maximumFunctionBytes)
+        throw new Error(`The query function is ${(functionBytes / 1048576).toFixed(0)} MB, beyond Vercel's ${maximumFunctionBytes / 1048576} MB`)
+      parts = Object.fromEntries((['compiler', 'dependencies', 'project', 'handler', 'site', 'settings'] as const).map((part) => {
+        const entries = functionEntries.filter((entry) => entry.part === part)
+        return [part, { files: entries.length, bytes: entries.reduce((total, entry) => total + entry.bytes, 0) }]
+      })) as VercelOutputReport['functionParts']
+      functionDigest = sha256(inventoryBytes)
+    }
+
+    await write(path.join(partial, 'config.json'), Buffer.from(`${JSON.stringify({ version: 3, routes }, null, 2)}\n`))
     const entries = [...[...written].map(([file, { sha256 }]): [string, string] => [file, sha256]), ...[...linked].map(([file, target]): [string, string] => [file, `link to ${target}`])]
     const outputDigest = sha256(Buffer.from(entries.sort(([a], [b]) => (a < b ? -1 : 1)).map(([file, content]) => `${content}  ${file}\n`).join('')))
     await replaceSite(partial, out, `${out}.previous-${process.pid}`)
-    const deployable = compiler.platform === 'linux-x64' || compiler.platform === 'linux-arm64'
+    const platform = staticOnly ? 'static' : compiler!.platform
+    const deployable = staticOnly || platform === 'linux-x64' || platform === 'linux-arm64'
     return {
-      platform: compiler.platform,
+      platform,
       deployable,
       staticFiles: staticEntries.length,
       staticBytes: staticEntries.reduce((total, entry) => total + entry.bytes, 0),
-      functionFiles: functionEntries.length,
+      functionFiles,
       functionBytes,
       functionLinks: linked.size,
       functionParts: parts,
-      functionDigest: sha256(inventoryBytes),
+      functionDigest,
       outputDigest,
       projects,
       compilerFiles,

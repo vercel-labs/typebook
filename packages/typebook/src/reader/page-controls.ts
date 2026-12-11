@@ -97,7 +97,7 @@ function showPackageManager(): void {
  * `axm-shell-change` and updates `#page-menu` visibility when the outline changes.
  */
 function startNavigationShell(): void {
-  const shell = document.querySelector<HTMLElement>('.page-layout[data-axm="Shell"]')
+  const shell = document.querySelector<HTMLElement>('.page-layout[data-axm="Shell" i]')
   if (!shell) return
   if (document.documentElement.dataset.navigationCollapsed !== undefined) {
     shell.setAttribute('data-axm-shell-collapsed', '')
@@ -244,6 +244,7 @@ const labels: Record<Theme, string> = { light: 'Light', dark: 'Dark', os: 'Syste
 
 function startTheme(): void {
   let currentTheme: Theme = 'os'
+  let pointerSelection = false
   const apply = (theme: Theme) => {
     currentTheme = theme
     applyImageTheme(theme)
@@ -254,8 +255,8 @@ function startTheme(): void {
       trigger.ariaLabel = `Theme: ${labels[theme]}`
       trigger.title = `Theme: ${labels[theme]}`
     }
-    for (const choice of document.querySelectorAll<HTMLButtonElement>('[data-theme-choice]'))
-      choice.ariaPressed = String(choice.dataset.themeChoice === theme)
+    for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="reader-theme"]'))
+      choice.checked = choice.value === theme
   }
   const stored = (): Theme => {
     try {
@@ -265,12 +266,7 @@ function startTheme(): void {
       return 'os'
     }
   }
-  apply(stored())
-  document.addEventListener('reader-updated', () => applyImageTheme(currentTheme))
-  document.addEventListener('click', (event) => {
-    const choice = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-theme-choice]') : null
-    if (!choice) return
-    const theme = (choice.dataset.themeChoice ?? 'os') as Theme
+  const select = (theme: Theme) => {
     try {
       if (theme === 'os') localStorage.removeItem('reader-theme')
       else localStorage.setItem('reader-theme', theme)
@@ -278,6 +274,36 @@ function startTheme(): void {
       // Storage is optional; the choice still applies to this page.
     }
     apply(theme)
+  }
+  apply(stored())
+  document.addEventListener('reader-updated', () => applyImageTheme(currentTheme))
+  addEventListener('pageshow', (event) => {
+    if (event.persisted) apply(stored())
+  })
+  addEventListener('storage', (event) => {
+    if (event.key === 'reader-theme') apply(stored())
+  })
+  document.addEventListener('pointerdown', (event) => {
+    pointerSelection = event.target instanceof Element && Boolean(event.target.closest('#theme-menu .theme-choice'))
+  })
+  document.addEventListener('keydown', (event) => {
+    pointerSelection = false
+    const input = event.target
+    if (event.key === 'Enter' && input instanceof HTMLInputElement && input.name === 'reader-theme') {
+      document.getElementById('theme-menu')?.hidePopover()
+    }
+  })
+  document.addEventListener('change', (event) => {
+    const input = event.target
+    if (!(input instanceof HTMLInputElement) || input.name !== 'reader-theme' || !input.checked) return
+    const theme: Theme = input.value === 'light' || input.value === 'dark' ? input.value : 'os'
+    select(theme)
+  })
+  document.addEventListener('click', (event) => {
+    const input = event.target
+    if (!(input instanceof HTMLInputElement) || input.name !== 'reader-theme') return
+    if (!pointerSelection) return
+    pointerSelection = false
     document.getElementById('theme-menu')?.hidePopover()
   })
 }

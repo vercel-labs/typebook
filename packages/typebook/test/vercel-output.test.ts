@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { manifestFile } from '../src/build.ts'
 import { offers, queryRoute } from '../src/reader-answers.ts'
-import { outputRoutes } from '../src/vercel-output.ts'
+import { buildOutputRoutes, compileVercelRedirect, outputRoutes, readVercelRedirects, writeVercelOutput, type VercelOutputRoute } from '../src/vercel-output.ts'
 
 test('the output routes send exactly the three questions to the query function', () => {
   const destination = (pathname: string) => {
     for (const route of outputRoutes) {
+      if (!('src' in route)) continue
       const match = new RegExp(route.src).exec(pathname)
-      if (match && 'dest' in route) return route.dest.replace('$1', match[1]!)
+      if (match && route.dest) return route.dest.replace('$1', match[1]!)
     }
     return undefined
   }
@@ -20,6 +23,233 @@ test('the output routes send exactly the three questions to the query function',
   for (const pathname of ['/_reader/events', '/_reader/work', '/_reader/inspection/x', '/docs/_reader/inspection', '/_reader/search-catalog', '/index.html'])
     assert.equal(destination(pathname), undefined, pathname)
   assert.equal(queryRoute('_reader/query'), undefined, 'the function names its route by query')
+})
+
+test('output routes are indexable by default and gate X-Robots-Tag behind noindex', () => {
+  const hasNoindex = (routes: readonly VercelOutputRoute[]) =>
+    routes.some((route) => 'headers' in route && route.headers?.['X-Robots-Tag'] === 'noindex, nofollow')
+
+  assert.equal(hasNoindex(outputRoutes), false, 'default outputRoutes omit X-Robots-Tag')
+  assert.equal(hasNoindex(buildOutputRoutes()), false, 'buildOutputRoutes() omits X-Robots-Tag by default')
+  assert.equal(hasNoindex(buildOutputRoutes({ noindex: false })), false)
+  assert.equal(hasNoindex(buildOutputRoutes({ noindex: true })), true, 'noindex: true emits X-Robots-Tag')
+})
+
+test('vercel.json-style redirects compile cleanly and run before filesystem/static routes', () => {
+  const expand = (route: Exclude<VercelOutputRoute, { readonly handle: 'filesystem' }>, pathname: string) => {
+    const match = new RegExp(route.src).exec(pathname)
+    if (!match) return undefined
+    const location = route.headers!['Location']!.replace(/\$([A-Za-z_][A-Za-z0-9_]*|\d+)/g, (_full, key: string) =>
+      /^\d+$/.test(key) ? (match[Number(key)] ?? '') : (match.groups?.[key] ?? ''),
+    )
+    return { status: route.status, location }
+  }
+
+  const concepts = compileVercelRedirect({
+    source: '/:path(concepts(?:/.*)?)',
+    destination: 'https://www.axioms.design/:path*',
+    permanent: false,
+  })
+  assert.equal(concepts.status, 307)
+  assert.deepEqual(expand(concepts, '/concepts'), { status: 307, location: 'https://www.axioms.design/concepts' })
+  assert.deepEqual(expand(concepts, '/concepts/'), { status: 307, location: 'https://www.axioms.design/concepts/' })
+  assert.deepEqual(expand(concepts, '/concepts/surfaces'), { status: 307, location: 'https://www.axioms.design/concepts/surfaces' })
+  assert.equal(expand(concepts, '/concepts-other'), undefined)
+  assert.equal(expand(concepts, '/api/concepts'), undefined)
+
+  const llms = compileVercelRedirect({
+    source: '/:path(llms\\.txt)',
+    destination: 'https://www.axioms.design/:path*',
+    permanent: false,
+  })
+  assert.deepEqual(expand(llms, '/llms.txt'), { status: 307, location: 'https://www.axioms.design/llms.txt' })
+  assert.equal(expand(llms, '/llmsXtxt'), undefined)
+
+  const permanent = compileVercelRedirect({ source: '/old/:slug', destination: '/new/:slug', permanent: true })
+  assert.equal(permanent.status, 308)
+  assert.deepEqual(expand(permanent, '/old/intro'), { status: 308, location: '/new/intro' })
+  assert.equal(expand(permanent, '/old/a/b'), undefined)
+
+  const wildcard = compileVercelRedirect({ source: '/docs/:path*', destination: 'https://example.com/v2/:path*', statusCode: 301 })
+  assert.equal(wildcard.status, 301)
+  assert.deepEqual(expand(wildcard, '/docs/a/b'), { status: 301, location: 'https://example.com/v2/a/b' })
+  assert.deepEqual(expand(wildcard, '/docs'), { status: 301, location: 'https://example.com/v2/' })
+
+  const withQuery = compileVercelRedirect({ source: '/old/:slug', destination: '/new/:slug?ref=legacy', permanent: true })
+  assert.equal(withQuery.headers?.['Location'], '/new/$slug?ref=legacy')
+  assert.deepEqual(expand(withQuery, '/old/intro'), { status: 308, location: '/new/intro?ref=legacy' })
+
+  const withSplatAndQuery = compileVercelRedirect({ source: '/old/:path*', destination: '/new/:path*?ref=legacy', permanent: true })
+  assert.equal(withSplatAndQuery.headers?.['Location'], '/new/$path?ref=legacy')
+  assert.deepEqual(expand(withSplatAndQuery, '/old/a/b'), { status: 308, location: '/new/a/b?ref=legacy' })
+
+  const withHasKey = compileVercelRedirect({
+    source: '/guide/:slug',
+    has: [{ type: 'query', key: 'lang' }],
+    destination: '/:lang/guide/:slug?from=query',
+    permanent: false,
+  })
+  assert.equal(withHasKey.headers?.['Location'], '/$lang/guide/$slug?from=query')
+  assert.deepEqual(withHasKey.has, [{ type: 'query', key: 'lang' }])
+
+  const withHasNamedCapture = compileVercelRedirect({
+    source: '/:path*',
+    has: [{ type: 'host', value: '(?<sub>[^.]+)\\.old\\.design' }],
+    destination: 'https://axioms.design/:sub/:path*',
+    permanent: true,
+  })
+  assert.equal(withHasNamedCapture.headers?.['Location'], 'https://axioms.design/$sub/$path')
+
+  const repeatedCustom = compileVercelRedirect({
+    source: '/old/:path([a-z]+)+',
+    destination: '/new/:path+',
+    permanent: true,
+  })
+  assert.deepEqual(expand(repeatedCustom, '/old/a/b'), { status: 308, location: '/new/a/b' })
+  assert.deepEqual(expand(repeatedCustom, '/old/solo'), { status: 308, location: '/new/solo' })
+  assert.equal(expand(repeatedCustom, '/old'), undefined)
+  assert.equal(expand(repeatedCustom, '/old/123'), undefined)
+
+  const routes = buildOutputRoutes({
+    redirects: [
+      { source: '/:path(concepts(?:/.*)?)', destination: 'https://www.axioms.design/:path*', permanent: false },
+      { source: '/legacy', destination: '/modern', permanent: true },
+    ],
+  })
+  const filesystemIndex = routes.findIndex((route) => 'handle' in route && route.handle === 'filesystem')
+  assert.ok(filesystemIndex >= 2, 'filesystem handler follows redirects')
+  assert.ok('status' in routes[0]! && routes[0]!.status === 307, 'first redirect precedes filesystem')
+  assert.ok('status' in routes[1]! && routes[1]!.status === 308, 'second redirect precedes filesystem')
+  const queryIndex = routes.findIndex((route) => 'dest' in route && route.dest === '/_reader/query?route=$1')
+  assert.ok(queryIndex > filesystemIndex, 'query rewrite follows filesystem')
+
+  assert.throws(() => compileVercelRedirect({ source: 'no-leading-slash', destination: '/x' }), /must start with "\/"/)
+  assert.throws(() => compileVercelRedirect({ source: '/a', destination: '/b', statusCode: 200 }), /statusCode/)
+})
+
+test('readVercelRedirects reads both vercel.json objects and bare arrays', async () => {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'typebook-redirects-')))
+  try {
+    const vercelJson = path.join(dir, 'vercel.json')
+    writeFileSync(
+      vercelJson,
+      JSON.stringify({
+        framework: null,
+        redirects: [{ source: '/:path(concepts(?:/.*)?)', destination: 'https://www.axioms.design/:path*', permanent: false }],
+      }),
+    )
+    const fromVercelJson = await readVercelRedirects(vercelJson)
+    assert.equal(fromVercelJson.length, 1)
+    assert.equal(fromVercelJson[0]!.source, '/:path(concepts(?:/.*)?)')
+
+    const arrayFile = path.join(dir, 'redirects.json')
+    writeFileSync(arrayFile, JSON.stringify([{ source: '/a', destination: '/b', permanent: true }]))
+    const fromArray = await readVercelRedirects(arrayFile)
+    assert.equal(fromArray.length, 1)
+    assert.equal(fromArray[0]!.permanent, true)
+
+    const badFile = path.join(dir, 'bad.json')
+    writeFileSync(badFile, JSON.stringify({ framework: null }))
+    await assert.rejects(readVercelRedirects(badFile), /must be a JSON array/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('writeVercelOutput --static-only emits static files + config.json with redirects and no query.func', async () => {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'typebook-static-only-')))
+  try {
+    const site = path.join(dir, 'site')
+    mkdirSync(path.join(site, '_reader'), { recursive: true })
+    writeFileSync(path.join(site, 'index.html'), '<!doctype html><html><body>Hello</body></html>\n')
+    writeFileSync(path.join(site, '_reader/search-catalog'), '[]\n')
+    writeFileSync(
+      path.join(site, manifestFile),
+      JSON.stringify({
+        format: 1,
+        reader: { name: 'typebook-docs', version: '0.1.0-alpha.0' },
+        compiler: 'unused-in-static-only',
+        root: '.',
+        settings: { sources: 'fixed', packageSources: {} },
+        files: {
+          'index.html': { sha256: 'a', bytes: 46 },
+          '_reader/search-catalog': { sha256: 'b', bytes: 3 },
+        },
+        sources: { files: {}, published: [] },
+      }),
+    )
+    const redirectsFile = path.join(dir, 'vercel.json')
+    writeFileSync(
+      redirectsFile,
+      JSON.stringify({
+        redirects: [
+          { source: '/:path(concepts(?:/.*)?)', destination: 'https://www.axioms.design/:path*', permanent: false },
+          { source: '/old', destination: '/new', permanent: true },
+        ],
+      }),
+    )
+
+    const out = path.join(dir, 'output')
+    const report = await writeVercelOutput({
+      site,
+      out,
+      staticOnly: true,
+      redirects: await readVercelRedirects(redirectsFile),
+    })
+    assert.equal(report.staticFiles, 2)
+    assert.equal(report.functionFiles, 0)
+    assert.equal(report.functionBytes, 0)
+    assert.equal(report.deployable, true)
+    assert.equal(report.platform, 'static')
+    assert.equal(existsSync(path.join(out, 'static/index.html')), true)
+    assert.equal(existsSync(path.join(out, 'static/_reader/search-catalog')), true)
+    assert.equal(existsSync(path.join(out, 'functions')), false, 'no functions directory emitted')
+
+    const config = JSON.parse(readFileSync(path.join(out, 'config.json'), 'utf8')) as {
+      version: number
+      routes: VercelOutputRoute[]
+    }
+    assert.equal(config.version, 3)
+    assert.equal(
+      config.routes.some((route) => 'headers' in route && route.headers?.['X-Robots-Tag'] !== undefined),
+      false,
+      'indexable by default',
+    )
+    assert.equal(
+      config.routes.some((route) => 'dest' in route && route.dest === '/_reader/query?route=$1'),
+      false,
+      'static-only omits query function route',
+    )
+    assert.equal(
+      config.routes.filter((route) => 'status' in route && (route.status === 307 || route.status === 308)).length,
+      2,
+      'both redirects merged into config.json',
+    )
+
+    // Verify CLI flags (--static-only, --redirects, --noindex) end-to-end.
+    const cliOut = path.join(dir, 'cli-output')
+    const mainTs = path.resolve(import.meta.dirname, '../src/main.ts')
+    execFileSync(process.execPath, [mainTs, 'vercel-output', site, '--out', cliOut, '--static-only', '--noindex', '--redirects', redirectsFile], {
+      stdio: 'pipe',
+    })
+    const cliConfig = JSON.parse(readFileSync(path.join(cliOut, 'config.json'), 'utf8')) as {
+      version: number
+      routes: VercelOutputRoute[]
+    }
+    assert.equal(existsSync(path.join(cliOut, 'functions')), false)
+    assert.equal(
+      cliConfig.routes.some((route) => 'headers' in route && route.headers?.['X-Robots-Tag'] === 'noindex, nofollow'),
+      true,
+      '--noindex adds X-Robots-Tag header',
+    )
+    assert.equal(
+      cliConfig.routes.some((route) => 'headers' in route && route.headers?.['Location'] === 'https://www.axioms.design/$path'),
+      true,
+      '--redirects merges compiled redirect route',
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('a name is asked about only where the page offers it', () => {

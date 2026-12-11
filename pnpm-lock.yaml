@@ -52,8 +52,8 @@ importers:
   packages/typebook:
     dependencies:
       '@design-axioms/color':
-        specifier: 0.1.0-alpha.1
-        version: 0.1.0-alpha.1
+        specifier: 0.1.0-alpha.2
+        version: 0.1.0-alpha.2
       markdown-it:
         specifier: 14.3.2
         version: 14.3.2
@@ -71,8 +71,8 @@ importers:
         version: 2.9.0
     devDependencies:
       '@design-axioms/layout':
-        specifier: 0.1.0-alpha.9
-        version: 0.1.0-alpha.9
+        specifier: 0.1.0-alpha.10
+        version: 0.1.0-alpha.10
       '@playwright/test':
         specifier: 1.64.0
         version: 1.64.0
@@ -130,12 +130,12 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@design-axioms/color@0.1.0-alpha.1':
-    resolution: {integrity: sha512-6LdbXMzSnKShqio8E4mT36ZHkVJO9MLZU0V89+I1pNQz/fm/US5jc/m1Jq54PYWiF6bL08Cxkgbk1tM80HJKPw==}
+  '@design-axioms/color@0.1.0-alpha.2':
+    resolution: {integrity: sha512-A1EWJEuU5nLc4l7sZewDYDnBCk2F6DbHm5lxNgTijFIa5cjbA8UtrRl0hJ0sND3mq/+8GFXIs+h+kE5cPJ/sTw==}
     engines: {node: '>=24'}
 
-  '@design-axioms/layout@0.1.0-alpha.9':
-    resolution: {integrity: sha512-Ne6tUwVzSPXdbEV5dTIwgZe7Uo1Q2Fp24BlUv+h7Fzzjhf0Kf1bjUX5msocw5zQiPNZbbVWJ4BJvi1f3ztJbCw==}
+  '@design-axioms/layout@0.1.0-alpha.10':
+    resolution: {integrity: sha512-farivkBTAl9dYmvveEhbFx3T0wHvk2EpmjjLx8eACsRXBol8p8vyM9Quc7sjiikzxr+UYhhdaFSRvR1+ivpPvg==}
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -1172,12 +1172,12 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@design-axioms/color@0.1.0-alpha.1':
+  '@design-axioms/color@0.1.0-alpha.2':
     dependencies:
       apca-w3: 0.1.9
       culori: 4.0.2
 
-  '@design-axioms/layout@0.1.0-alpha.9': {}
+  '@design-axioms/layout@0.1.0-alpha.10': {}
 
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
