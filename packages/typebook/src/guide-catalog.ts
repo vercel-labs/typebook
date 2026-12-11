@@ -1,7 +1,7 @@
 import path from 'node:path/posix'
 import type { Reads } from './answers.ts'
 import { readText, type DocumentationConfiguration, type OnboardingPage } from './configuration.ts'
-import { firstHeading, frontmatterMapping, frontmatterString, splitFrontmatter } from './frontmatter.ts'
+import { firstHeading, frontmatterLayout, frontmatterMapping, frontmatterPermalink, frontmatterString, splitFrontmatter, type PageLayout } from './frontmatter.ts'
 import { moduleComment } from './module-comment.ts'
 import type { SourceTree } from './sources.ts'
 import { pagePaths } from './urls.ts'
@@ -13,6 +13,7 @@ export interface GuideDocument {
   /** Optional compact label for navigation; the page retains its full title. */
   readonly navigationTitle?: string | undefined
   readonly category: string | undefined
+  readonly layout?: PageLayout | undefined
   readonly children: readonly GuideDocument[]
 }
 
@@ -49,9 +50,34 @@ export interface ChapterJourney {
 
 export function guideCatalog(tree: SourceTree, configuration: DocumentationConfiguration, reads: Reads): GuideCatalog {
   const pages: Record<string, string> = {}
+  const claimedUrls = new Map<string, string>([
+    [pagePaths.home, configuration.readme],
+    [pagePaths.search, 'search page'],
+    [pagePaths.files, 'Files index'],
+  ])
+  for (const entry of configuration.entries) {
+    claimedUrls.set(pagePaths.module(entry.module), `API module ${entry.module}`)
+  }
+  for (const page of configuration.onboarding?.pages ?? []) {
+    claimedUrls.set(pagePaths.onboarding(page.id), `onboarding chapter ${page.id}`)
+  }
   const visit = (file: string, segments: readonly string[], label: string | undefined): GuideDocument => {
     const authored = splitFrontmatter(readText(tree, reads, file), file)
-    const url = pagePaths.guide(segments)
+    const permalink = frontmatterPermalink(authored, file)
+    const url = permalink ?? pagePaths.guide(segments)
+    if (permalink) {
+      if (permalink.startsWith('files/') || permalink.startsWith('getting-started/')) {
+        throw new Error(`Guide permalink ${JSON.stringify(permalink)} in ${file} cannot use reserved prefix`)
+      }
+      const passthrough = configuration.passthrough.find((entry) => permalink === entry.to || permalink.startsWith(`${entry.to}/`))
+      if (passthrough) {
+        throw new Error(`Guide permalink ${JSON.stringify(permalink)} in ${file} collides with passthrough directory ${JSON.stringify(passthrough.to)}`)
+      }
+    }
+    const existing = claimedUrls.get(url)
+    if (existing !== undefined && existing !== file)
+      throw new Error(`Duplicate published page URL ${JSON.stringify(url)} claimed by ${existing} and ${file}`)
+    claimedUrls.set(url, file)
     pages[file] ??= url
     const link = frontmatterMapping(authored, 'link')
     const children = Object.entries(frontmatterMapping(authored, 'children'))
@@ -64,6 +90,7 @@ export function guideCatalog(tree: SourceTree, configuration: DocumentationConfi
       title: link.title ?? firstHeading(authored.body) ?? label ?? segments.at(-1)!,
       navigationTitle: frontmatterString(authored, 'navigationTitle')?.trim() || undefined,
       category: frontmatterString(authored, 'category'),
+      layout: frontmatterLayout(authored, file),
       children,
     }
   }

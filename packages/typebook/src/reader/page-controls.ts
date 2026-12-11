@@ -1,18 +1,54 @@
 /**
- * Always-loaded core page controls: theme switching, Copy buttons, image
- * lightbox, pnpm/npm package manager choice, and speculation rules.
+ * Always-loaded core page controls: theme switching, lazy environment controls,
+ * Copy buttons, image lightbox, pnpm/npm package manager choice, speculation
+ * rules, and ViewTransition handoff for isolated routes.
  *
- * Kept free of `@design-axioms/layout` and `lit` so editorial pages load only
- * this lightweight core alongside lazy feature loaders.
+ * Kept free of `@design-axioms/layout`, `lit`, and static shared imports so
+ * `reader.js` stays a single lightweight round-trip on editorial pages.
  */
 export function startPageControls(): void {
   installSpeculationRules()
   startTheme()
+  startEnvironmentSlot()
   showPackageManager()
   document.addEventListener('reader-updated', showPackageManager)
   // A page restored from the back/forward cache, or another tab, may hold an older choice.
   addEventListener('pageshow', (event) => {
     if (event.persisted) followStoredPackageManager()
+  })
+  // Navigating from a Typebook page to a passthrough or chromeless page that does
+  // not opt into cross-document view transitions skips the outgoing transition so
+  // Chromium does not raise an unhandled InvalidStateError on the destination page.
+  addEventListener('pageswap', (event) => {
+    const swap = event as Event & {
+      readonly viewTransition?: ViewTransition | null
+      readonly activation?: { readonly entry?: { readonly url?: string | null } } | null
+    }
+    const transition = swap.viewTransition
+    const destination = swap.activation?.entry?.url
+    if (!transition || !destination) return
+    const raw = document.querySelector<HTMLMetaElement>('meta[name="reader-isolated"]')?.content
+    if (!raw) return
+    let isolated: readonly string[]
+    try {
+      isolated = JSON.parse(raw) as readonly string[]
+    } catch {
+      return
+    }
+    const target = new URL(destination).pathname
+    const rootPath = new URL('../', import.meta.url).pathname
+    if (!target.startsWith(rootPath)) return
+    const route = target.slice(rootPath.length)
+    const matchesIsolated = isolated.some((entry) => {
+      if (entry.endsWith('/')) return route.startsWith(entry) || route === entry.slice(0, -1)
+      if (route === entry) return true
+      if (entry.endsWith('/index.html')) {
+        const dir = entry.slice(0, -'index.html'.length)
+        return route === dir || route === dir.slice(0, -1)
+      }
+      return false
+    })
+    if (matchesIsolated) transition.skipTransition()
   })
   addEventListener('storage', (event) => {
     if (event.key === 'reader-package-manager') followStoredPackageManager()
@@ -141,6 +177,47 @@ function startTheme(): void {
     if (!pointerSelection) return
     pointerSelection = false
     document.getElementById('theme-menu')?.hidePopover()
+  })
+}
+
+type EnvironmentMount = (slot: HTMLElement) => void | Promise<void>
+
+/**
+ * Lazily loads a page-declared `environmentControl` module on the first
+ * `beforetoggle` opening `#theme-menu` and mounts its controls inside
+ * `[data-environment-slot]`. Pages without `data-environment-control` load
+ * nothing.
+ */
+function startEnvironmentSlot(): void {
+  const menu = document.getElementById('theme-menu')
+  if (!menu) return
+  let loading: Promise<void> | undefined
+  const mount = () => {
+    const slot = menu.querySelector<HTMLElement>('[data-environment-slot]')
+    const specifier = menu.dataset.environmentControl ?? slot?.dataset.environmentControl
+    if (!slot || !specifier || loading) return
+    const resolved = new URL(specifier, document.baseURI).href
+    loading = import(resolved)
+      .then(async (module: Record<string, unknown>) => {
+        const mountControl: EnvironmentMount | undefined =
+          typeof module['default'] === 'function'
+            ? (module['default'] as EnvironmentMount)
+            : typeof module['mountEnvironmentControl'] === 'function'
+              ? (module['mountEnvironmentControl'] as EnvironmentMount)
+              : undefined
+        if (!mountControl)
+          throw new Error(`Environment control module ${specifier} must export a default function or mountEnvironmentControl(slot)`)
+        await mountControl(slot)
+        slot.hidden = false
+        slot.dataset.environmentLoaded = 'true'
+      })
+      .catch((error: unknown) => {
+        loading = undefined
+        console.error('Failed to load environment control module:', error)
+      })
+  }
+  menu.addEventListener('beforetoggle', (event) => {
+    if ((event as ToggleEvent).newState === 'open') mount()
   })
 }
 

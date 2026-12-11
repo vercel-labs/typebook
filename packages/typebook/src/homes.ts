@@ -170,7 +170,7 @@ export function declarationHomes({ catalog, categories, graph, aliases }: HomeIn
       const destination = catalog.declarations[type]!
       homes[type] = {
         page,
-        anchor: claim(page, `supporting-${destination.name}`, `supporting-${destination.module}-${destination.name}`),
+        anchor: claim(page, `supporting-${destination.name}`, `supporting-${destination.module.replaceAll('/', '-')}-${destination.name}`),
         placement: 'supporting',
       }
     }

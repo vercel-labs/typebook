@@ -398,7 +398,7 @@ export async function declarationModel(
   const source = await state.program.getSourceFile(path.join(tree.root, declaration.site.file))
   if (!source) throw new Error(`Not in the program: ${declaration.site.file}`)
   const node = declarationAt(source, declaration.site.position)
-  const anchor = `${declaration.module}-${declaration.name}`.toLowerCase()
+  const anchor = `${declaration.module.replaceAll('/', '-')}-${declaration.name}`.toLowerCase()
   const name: Node = getNameOfDeclaration(node) ?? node
   const line = lineOf(source.text, node.getStart(source))
   const callable = isCallable(node) ? node : undefined

@@ -6,15 +6,17 @@
  * @category Implementation API
  */
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { existsSync, realpathSync } from 'node:fs'
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Reads } from './answers.ts'
+import type { PassthroughDirectory } from './configuration.ts'
 import { openReader, type Reader, type ReaderOptions } from './development-reader.ts'
+import { allDocuments } from './guide-catalog.ts'
 import type { CaptureAccount } from './onboarding/capture-media.ts'
-import { publishedInventory } from './source-files.ts'
+import { isContainedFile, publishedInventory } from './source-files.ts'
 import type { SourceTree } from './sources.ts'
-import { pagePaths } from './urls.ts'
+import { isExternalUrl, pagePaths, splitFragment } from './urls.ts'
 import { manifestFile, readBuildManifest, sourcesSinceBuild, type BuildManifest } from './build-manifest.ts'
 
 export { manifestFile, readBuildManifest, sourcesSinceBuild, type BuildManifest }
@@ -290,12 +292,43 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
   const missing: { from: string; to: string }[] = []
   const linkedFrom = new Map<string, string>()
 
-  const homes = await site.caches.homes.read('', attempt.reads)
+  const [configuration, guides, homes] = await Promise.all([
+    site.caches.configuration.read('', attempt.reads),
+    site.caches.guides.read('', attempt.reads),
+    site.caches.homes.read('', attempt.reads),
+  ])
   attempt.begin()
-  const entries = [pagePaths.home, pagePaths.gettingStarted, pagePaths.files, pagePaths.search, ...Object.keys(homes.redirects)]
-  const queue = [...new Set([...entries, ...reader.assetNames, '_reader/search-catalog'])]
-  const seen = new Set(queue)
+  const seen = new Set<string>()
   let pages = 0
+  // Copy passthrough static directories verbatim before crawling so links to
+  // them resolve cleanly without Typebook shell chrome or broken-link warnings.
+  for (const entry of configuration.passthrough) {
+    if (attempt.stale) return undefined
+    const copied = await copyPassthrough(tree.root, directory, entry, files, attempt)
+    for (const route of copied) {
+      seen.add(route)
+      if (route.endsWith('.html')) pages++
+    }
+  }
+  const sectionRoutes = configuration.sections
+    .filter((section) => !isExternalUrl(section.href))
+    .map((section) => splitFragment(section.href)[0])
+    .filter((route) => route !== pagePaths.gettingStarted || configuration.onboarding !== undefined)
+  const entries = [
+    pagePaths.home,
+    ...(configuration.onboarding ? [pagePaths.gettingStarted] : []),
+    pagePaths.files,
+    pagePaths.search,
+    ...sectionRoutes,
+    ...allDocuments(guides).map((document) => document.url),
+    ...Object.keys(homes.redirects),
+  ]
+  const queue: string[] = []
+  for (const route of [...entries, ...reader.assetNames, '_reader/search-catalog']) {
+    if (seen.has(route)) continue
+    seen.add(route)
+    queue.push(route)
+  }
   while (queue.length) {
     if (attempt.stale) return undefined
     const route = queue.shift()!
@@ -323,7 +356,7 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
       throw new Error(`Building ${route}${linkedFrom.has(route) ? ` (linked from ${linkedFrom.get(route)})` : ''} failed`, { cause: error })
     }
     if (route.endsWith('.html')) pages++
-    if (!/\.(?:html|css)$/.test(route)) continue
+    if (!/\.(?:html|css)$/.test(route) && !(route.startsWith('_media/') && /\.m?js$/.test(route))) continue
     for (const target of links(route, bytes.toString()))
       if (!seen.has(target)) {
         seen.add(target)
@@ -358,16 +391,79 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
 }
 
 /**
- * The site's own addresses a page or stylesheet refers to: attribute and
- * `url()` references, and media addresses inside scripts of media pages.
+ * Copies every contained regular file from a configured passthrough directory
+ * verbatim into the build output without altering its bytes or crawling its internals.
+ */
+async function copyPassthrough(
+  root: string,
+  outDirectory: string,
+  entry: PassthroughDirectory,
+  files: Record<string, { bytes: number; sha256: string }>,
+  attempt: Attempt,
+): Promise<readonly string[]> {
+  const realRoot = realpathSync(root)
+  const sourceDirectory = path.join(root, entry.from)
+  let info
+  try {
+    info = await stat(sourceDirectory)
+  } catch {
+    throw new Error(`Passthrough source directory does not exist: ${entry.from}`)
+  }
+  if (!info.isDirectory() || !realpathSync(sourceDirectory).startsWith(realRoot + path.sep))
+    throw new Error(`Passthrough source must be a directory within the project root: ${entry.from}`)
+  const entries = (await readdir(sourceDirectory, { recursive: true, withFileTypes: true }))
+    .filter((item) => item.isFile() && item.name !== '.DS_Store')
+    .map((item) => path.relative(sourceDirectory, path.join(item.parentPath, item.name)).split(path.sep).join('/'))
+    .sort()
+  const copied: string[] = []
+  for (const relative of entries) {
+    const source = path.posix.join(entry.from, relative)
+    if (!isContainedFile(root, source, realRoot)) continue
+    const absolute = path.join(root, source)
+    const route = `${entry.to}/${relative}`
+    const target = path.join(outDirectory, route)
+    await mkdir(path.dirname(target), { recursive: true })
+    await copyFile(absolute, target)
+    const bytes = await readFile(target)
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    files[route] = { bytes: bytes.length, sha256 }
+    attempt.copied(route, absolute, sha256)
+    copied.push(route)
+  }
+  return copied
+}
+
+/**
+ * The site's own addresses a page, stylesheet, or ES module refers to: HTML
+ * attributes (including `data-environment-control`), CSS `url()`/`@import`,
+ * relative ESM `import`/`export`/`new URL(..., import.meta.url)`, and media
+ * addresses inside scripts of media pages.
  */
 export function links(route: string, text: string): readonly string[] {
   const base = new URL(route, 'http://site/')
-  const values = [
-    ...[...text.matchAll(/\s(?:href|src|poster)="([^"]*)"/g)].map((match) => match[1]!),
-    ...[...text.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((match) => match[1]!),
-    ...[...text.matchAll(/["'`]([^"'`\s]*_(?:capture|media)\/[^"'`\s]+)["'`]/g)].map((match) => match[1]!),
-  ]
+  let values: string[]
+  if (/\.m?js$/.test(route)) {
+    const stripped = stripJsComments(text)
+    values = [
+      ...[...stripped.matchAll(/(?:^|[^\w$.])import\s*['"](\.\.?\/[^'"]+)['"]/gm)].map((match) => match[1]!),
+      ...[...stripped.matchAll(/(?:^|[^\w$.])(?:import|export)(?=\s|[{*])[^'"`;]*?\bfrom\s*['"](\.\.?\/[^'"]+)['"]/gm)].map((match) => match[1]!),
+      ...[...stripped.matchAll(/(?:^|[^\w$.])import\s*\(\s*['"](\.\.?\/[^'"]+)['"]\s*\)/g)].map((match) => match[1]!),
+      ...[...stripped.matchAll(/\bnew\s+URL\s*\(\s*['"](\.\.?\/[^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g)].map((match) => match[1]!),
+      ...[...stripped.matchAll(/["'`]([^"'`\s]*_(?:capture|media)\/[^"'`\s]+)["'`]/g)].map((match) => match[1]!),
+    ]
+  } else if (/\.css$/.test(route)) {
+    values = [
+      ...[...text.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((match) => match[1]!),
+      ...[...text.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map((match) => match[1]!),
+      ...[...text.matchAll(/["'`]([^"'`\s]*_(?:capture|media)\/[^"'`\s]+)["'`]/g)].map((match) => match[1]!),
+    ]
+  } else {
+    values = [
+      ...[...text.matchAll(/\s(?:href|src|poster|data-environment-control)="([^"]*)"/g)].map((match) => match[1]!),
+      ...[...text.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map((match) => match[1]!),
+      ...[...text.matchAll(/["'`]([^"'`\s]*_(?:capture|media)\/[^"'`\s]+)["'`]/g)].map((match) => match[1]!),
+    ]
+  }
   const targets = new Set<string>()
   for (const value of values) {
     const decoded = value.replaceAll('&amp;', '&')
@@ -379,6 +475,48 @@ export function links(route: string, text: string): readonly string[] {
     targets.add(target)
   }
   return [...targets]
+}
+
+/** Strips `//` and `/* *\/` comments from JS source while keeping string literals intact. */
+function stripJsComments(source: string): string {
+  let out = ''
+  for (let i = 0; i < source.length; ) {
+    const ch = source[i]!
+    const next = source[i + 1]
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < source.length && source[i] !== '\n') i++
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      const end = source.indexOf('*/', i + 2)
+      i = end < 0 ? source.length : end + 2
+      out += ' '
+      continue
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch
+      out += ch
+      i++
+      while (i < source.length && source[i] !== quote) {
+        if (source[i] === '\\' && i + 1 < source.length) {
+          out += source[i]! + source[i + 1]!
+          i += 2
+        } else {
+          out += source[i]!
+          i++
+        }
+      }
+      if (i < source.length) {
+        out += source[i]!
+        i++
+      }
+      continue
+    }
+    out += ch
+    i++
+  }
+  return out
 }
 
 /** The reader package's name and version. */
