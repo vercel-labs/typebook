@@ -95,3 +95,35 @@ test('the tree writes declaration names with their breaks, and other labels as w
   assert.match(markup, /<a href="\.\.\/modules\/Pi\.html"><span>Pi<\/span><\/a>/, 'a linked branch keeps its label')
   assert.match(markup, /<span>Engine implementations<\/span>/)
 })
+
+test('subpath modules nest under their parent package module in the same category and trim redundant prefixes', () => {
+  const mod = (name: string, title: string, category: string): CatalogModule => ({
+    name, title, category, file: `src/${name}.ts`, url: `modules/${name}.html`,
+    prose: '', introduction: undefined, documents: [], pages: [], exports: [],
+  })
+  const emptyGuides: GuideCatalog = {
+    home: { file: 'README.md', title: 'Home', category: 'None', url: 'index.html', children: [] },
+    documents: [], attached: [], onboarding: [], journeys: [], modules: {}, pages: {},
+  }
+  const tree = documentationTree(
+    {
+      modules: [
+        mod('layout', 'Layout', 'API'),
+        mod('layout/more', 'Layout · More', 'API'),
+        mod('layout/inline', 'Layout · Inline', 'API'),
+        mod('interaction', 'Interaction', 'API'),
+        mod('interaction/playwright', 'Interaction · Playwright', 'API'),
+      ],
+      declarations: {},
+      names: {},
+    },
+    emptyGuides,
+    { orders: { API: ['layout', 'layout/inline', 'layout/more', 'interaction'] } },
+    { homes: {}, pages: {}, supporting: {}, owners: {}, groups: {}, redirects: {} },
+  )
+  const api = tree.find((node) => node.key === 'API')!
+  assert.deepEqual(api.children.map((node) => node.label), ['Layout', 'Interaction'])
+  assert.deepEqual(api.children[0]!.children.map((node) => node.label), ['Inline', 'More'])
+  assert.deepEqual(api.children[1]!.children.map((node) => node.label), ['Playwright'])
+  assert.deepEqual(pathTo(tree, 'modules/layout/more.html'), ['API', 'API$Layout', 'API$Layout$Layout · More'])
+})
