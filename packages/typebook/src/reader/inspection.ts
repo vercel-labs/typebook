@@ -52,6 +52,13 @@ export function startInspection(): void {
   document.addEventListener('reader-sources-changed', sourcesChanged)
   addEventListener('scroll', dismissTypePreviewOnScroll, { capture: true, passive: true })
   addEventListener('resize', dismissTypePreview)
+  const active = document.activeElement instanceof Element ? document.activeElement.closest<HTMLElement>('.inspectable[data-at]') : null
+  if (active && !bindings.has(active)) bind(active)
+}
+
+/** Ensures a trigger has inspector listeners attached without opening its preview. */
+export function ensureBound(trigger: HTMLElement): void {
+  if (trigger.isConnected && !bindings.has(trigger)) bind(trigger)
 }
 
 /** Binds a trigger reached before this chunk finished loading and replays the initiating event. */

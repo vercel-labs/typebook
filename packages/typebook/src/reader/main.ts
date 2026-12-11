@@ -194,7 +194,11 @@ function startInspectionBootstrap(): void {
     void loadInspection().then((mod) => {
       if (kind === 'pointerover') trigger.removeEventListener('pointerout', onLeave)
       if (inspectionReady) teardown()
-      if (!mod || attempt !== pendingAttempt || !trigger.isConnected) return
+      if (!mod || !trigger.isConnected) return
+      if (attempt !== pendingAttempt) {
+        mod.ensureBound(trigger)
+        return
+      }
       pendingTrigger = null
       if (kind === 'focusin' && document.activeElement !== trigger) return
       if (kind === 'pointerover' && left && !trigger.matches(':hover')) return
