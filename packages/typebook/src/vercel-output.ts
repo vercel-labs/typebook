@@ -555,7 +555,12 @@ async function compilerInputs(root: string, site: string, manifest: BuildManifes
     const closure = new Set<string>()
     for (const file of held) {
       const place = compiler.sourcePlace(file)
-      if (place !== undefined && !/(^|\/)node_modules\/@typescript\/typescript-[^/]+\//.test(tree.relative(place))) closure.add(place)
+      if (
+        place !== undefined &&
+        existsSync(place) &&
+        !/(^|\/)node_modules\/@typescript\/typescript-[^/]+\//.test(tree.relative(place))
+      )
+        closure.add(place)
     }
     const project = new Set<string>()
     for (const [file, fingerprint] of Object.entries(manifest.sources.files)) if (fingerprint !== absent) project.add(file)

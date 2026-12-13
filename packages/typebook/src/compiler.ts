@@ -30,6 +30,50 @@ import { Reads, type Dependency, type DependencyState } from './answers.ts'
 import { compilerReadFiles } from './compiler-read-files.ts'
 import { resolveHandle } from './resolve-handles.ts'
 
+function parseJsonc(text: string | undefined): unknown {
+  if (!text) return {}
+  let out = ''
+  let i = 0
+  let inString = false
+  while (i < text.length) {
+    const ch = text[i]!
+    const next = text[i + 1]
+    if (inString) {
+      out += ch
+      if (ch === '\\' && next !== undefined) {
+        out += next
+        i += 2
+        continue
+      }
+      if (ch === '"') inString = false
+      i++
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      out += ch
+      i++
+      continue
+    }
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < text.length && text[i] !== '\n') i++
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++
+      i += 2
+      continue
+    }
+    out += ch
+    i++
+  }
+  return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'))
+}
+
+const readConfig = (text: string | undefined): AuthoredConfig => parseJsonc(text) as AuthoredConfig
+
 export interface Hover {
   /** The display, without documentation. */
   readonly text: string
@@ -464,7 +508,7 @@ export class NativeCompiler {
         opener: path.join(directory, `example-${checked.index}.ts`),
         authored: {
           config: () => {
-            const options = { ...(JSON.parse(this.tree.read(path.join(packageRoot, 'tsconfig.json')).text ?? '{}') as AuthoredConfig).compilerOptions }
+            const options = { ...readConfig(this.tree.read(path.join(packageRoot, 'tsconfig.json')).text).compilerOptions }
             // The package's build layout says where its exports come from; it is not the examples' own.
             for (const key of ['rootDir', 'outDir', 'declaration', 'composite', 'paths']) delete options[key]
             return { compilerOptions: options, include: [path.join(directory, '*.ts')] }
@@ -496,7 +540,7 @@ export class NativeCompiler {
       config,
       serverConfig: this.#copyPath(config),
       opener: this.#copyPath(opener),
-      authored: { config: () => JSON.parse(this.tree.read(config).text ?? '{}') as AuthoredConfig, directory, copied: true },
+      authored: { config: () => readConfig(this.tree.read(config).text), directory, copied: true },
     }
     this.#writeOverlay(overlay)
     const visit = (from: string) => {
@@ -538,7 +582,7 @@ export class NativeCompiler {
   #writeOverlay(overlay: DemandedProject): { uri: string; type: number }[] {
     if (!overlay.authored) return []
     const packageRoot = this.#packageRoot
-    const read = (file: string) => JSON.parse(this.tree.read(file).text ?? '{}') as Record<string, never>
+    const read = (file: string) => parseJsonc(this.tree.read(file).text) as Record<string, never>
     const copied = overlay.authored.copied
     const changes = copied ? this.#writeResolutionContext(overlay.authored.directory) : []
     // A copied example finds installed packages where its own place does. The package's install
