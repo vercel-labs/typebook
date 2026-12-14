@@ -1244,6 +1244,10 @@ axiomatic-layout > .file-heading {
 .prose > :first-child {
   margin-top: 0;
 }
+.prose :is(h1, h2, h3, h4, h5, h6),
+.page-title h1 {
+  text-wrap: balance;
+}
 .prose :is(p, li) {
   text-wrap: pretty;
   line-height: 1.65;
