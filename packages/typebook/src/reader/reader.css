@@ -64,7 +64,7 @@ body {
   background: var(--color-background);
   color: var(--color-text);
   font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.6;
 }
 code,
@@ -191,7 +191,7 @@ a {
   gap: 6px;
   padding-block: 6px;
   color: var(--color-text-aside);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-decoration: none;
 }
 .section-link:is(:hover, [aria-current]) {
@@ -1304,17 +1304,17 @@ axiomatic-layout > .file-heading {
  */
 .prose.chapter h2 {
   margin: 2.25rem 0 0.875rem;
-  font-size: 26px;
+  font-size: 1.625rem;
   font-weight: 640;
   letter-spacing: -0.022em;
 }
 .prose.chapter h3 {
   margin: 1.75rem 0 0.625rem;
-  font-size: 20px;
+  font-size: 1.25rem;
   letter-spacing: -0.015em;
 }
 .prose.chapter > :is(p, ul, ol) {
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1.7;
 }
 .prose.chapter :is(p, li, td) {
@@ -1326,10 +1326,10 @@ axiomatic-layout > .file-heading {
 @media (max-width: 520px) {
   .prose.chapter h2 {
     margin-top: 1.875rem;
-    font-size: 24px;
+    font-size: 1.5rem;
   }
   .prose.chapter > :is(p, ul, ol) {
-    font-size: 16px;
+    font-size: 1rem;
   }
 }
 /* Inline code in prose sits on the code surface, as in the original; links keep their own treatment. */
@@ -1374,7 +1374,7 @@ axiomatic-layout > .file-heading {
   border-radius: 0 7px 7px 0;
   background: var(--color-background-secondary);
   color: var(--color-text-aside);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.65;
 }
 .alert {
@@ -1457,12 +1457,12 @@ axiomatic-layout > .file-heading {
   padding: 14px 18px;
 }
 .test-result-summary > code { overflow-wrap: anywhere; }
-.test-counts { display: flex; gap: 16px; margin-inline-start: auto; font-size: 14px; }
+.test-counts { display: flex; gap: 16px; margin-inline-start: auto; font-size: 0.875rem; }
 .test-counts-passed > :first-child { color: light-dark(#267339, #77d28e); }
 .test-counts-failed > :last-child { color: light-dark(#b5232a, #ff9398); }
 .test-counts { color: var(--color-text-aside); }
-.code-actions .test-counts { font-size: 12px; gap: 12px; flex-wrap: wrap; }
-.test-result figcaption { padding: 0 18px 14px; color: var(--color-text-aside); font-size: 14px; }
+.code-actions .test-counts { font-size: 0.75rem; gap: 12px; flex-wrap: wrap; }
+.test-result figcaption { padding: 0 18px 14px; color: var(--color-text-aside); font-size: 0.875rem; }
 .test-result figcaption > :last-child { margin-bottom: 0; }
 .diff-controls { display: flex; padding: 8px 12px; border-bottom: 1px solid var(--color-accent); }
 /* One choice among a few, as the package-manager control at the foot of Getting started's navigation. */
@@ -1480,7 +1480,7 @@ axiomatic-layout > .file-heading {
   background: transparent;
   color: var(--color-text-aside);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 .segmented button:hover { color: var(--color-text); }
@@ -1528,7 +1528,7 @@ axiomatic-layout > .file-heading {
   padding: 0;
   overflow-x: auto;
   font-family: var(--code-ui-mono);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
   white-space: pre;
 }
@@ -1542,12 +1542,12 @@ axiomatic-layout > .file-heading {
     display: block;
   }
 }
-.diff-original { padding: 10px 18px; border-top: 1px solid var(--color-accent); font-size: 13px; }
+.diff-original { padding: 10px 18px; border-top: 1px solid var(--color-accent); font-size: 0.8125rem; }
 .diff-original summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; color: var(--color-text-aside); }
 .diff-original summary::-webkit-details-marker { display: none; }
 .diff-original summary > svg { flex: none; }
 .diff-original[open] summary > svg { rotate: 90deg; }
-.diff-original > pre { margin: 12px 0 4px; font-size: 13px; line-height: 1.65; }
+.diff-original > pre { margin: 12px 0 4px; font-size: 0.8125rem; line-height: 1.65; }
 [data-source-mode] { display: none; }
 [data-diff-mode='changes'] [data-source-mode='changes'],
 [data-diff-mode='before'] [data-source-mode='before'],
@@ -1654,7 +1654,7 @@ axiomatic-layout > .file-heading {
   border-bottom: 1px solid var(--color-accent);
   background: var(--color-background);
   color: var(--color-text-aside);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.4;
 }
 .code-source {
@@ -1811,7 +1811,7 @@ axiomatic-layout > .file-heading {
 .code-type-help {
   margin-top: 0.5rem;
   color: var(--color-text-aside);
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
 /* Checked examples use the same content edges as source excerpts. */
@@ -2591,7 +2591,7 @@ axiomatic-layout > .chapter-nav {
   padding: 5px 9px;
   border: 0;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .reader-settings .package-manager-tabs button:hover {
   color: var(--color-text);
@@ -2663,7 +2663,7 @@ axiomatic-layout > .chapter-nav {
   height: 24px;
   border: 2px solid white;
   box-sizing: border-box;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .prose a.figure-annotation:is(:hover, :focus-visible, :target) {
   --annotation-outline-width: 3px;
@@ -2690,7 +2690,7 @@ axiomatic-layout > .chapter-nav {
 
 /* Authored source lists use the same rows and file glyphs as Files. */
 .source-file-list { margin: 1.5rem 0; border: 1px solid var(--color-accent); border-radius: 8px; }
-.source-file-list figcaption { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--color-accent); font-size: 13px; overflow-wrap: anywhere; }
+.source-file-list figcaption { margin: 0; padding: 10px 16px; border-bottom: 1px solid var(--color-accent); font-size: 0.8125rem; overflow-wrap: anywhere; }
 .prose .source-file-list ul { list-style: none; margin: 0; padding: 8px 16px; }
 .prose .source-file-list li { margin: 0; padding: 3px 0; }
 .source-file-list .file-tree-file { display: flex; align-items: center; gap: 8px; }
@@ -2767,7 +2767,7 @@ harness-source-tabs { display: block; min-inline-size: 0; }
   padding: 8px 16px;
   border-bottom: 2px solid transparent;
   color: var(--color-text-aside);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.4;
   text-decoration: none;
   white-space: nowrap;
@@ -2822,7 +2822,7 @@ harness-source-tabs { display: block; min-inline-size: 0; }
   background: none;
   color: var(--color-text-aside);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.4;
   cursor: pointer;
 }
@@ -2932,7 +2932,7 @@ pre.has-import-fold > code {
   gap: 10px;
   margin: 18px 0 10px;
   color: var(--color-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.4;
 }
