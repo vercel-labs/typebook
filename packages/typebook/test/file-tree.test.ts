@@ -15,12 +15,15 @@ const tree = fileTree([
   'package.json',
 ])
 const rows = (markup: string) =>
-  [...markup.matchAll(/<(details( open)?><summary>|div class="file-tree-file">)([\s\S]*?)<\/(summary|div)>/g)].map(([, , open, row]) => ({
-    open: open !== undefined,
-    chevron: row!.includes('class="file-tree-chevron"'),
-    glyph: /<span class="tree-icon" data-glyph="(\w+)" aria-hidden="true"><\/span>/.exec(row!)?.[1],
-    link: /<a href="([^"]+)"( aria-current="page")?><code>([^<]+)<\/code><\/a>/.exec(row!)?.slice(1),
-  }))
+  [...markup.matchAll(/<li class="file-tree-branch">([\s\S]*?)<details( open)?><summary[^>]*>([\s\S]*?)<\/summary>|<div class="file-tree-file">([\s\S]*?)<\/div>/g)].map(([, branchLink, open, summary, fileRow]) => {
+    const row = fileRow ?? `${summary ?? ''}${branchLink ?? ''}`
+    return {
+      open: open !== undefined,
+      chevron: row.includes('class="file-tree-chevron"'),
+      glyph: /<span class="tree-icon" data-glyph="(\w+)" aria-hidden="true"><\/span>/.exec(row)?.[1],
+      link: /<a href="([^"]+)"( aria-current="page")?><code>([^<]+)<\/code><\/a>/.exec(row)?.slice(1),
+    }
+  })
 
 test('a file page: its path is open, its row is current, every other directory is closed', () => {
   const markup = renderFileTree(tree, 'files/examples/website-assistant/harness.ts.html', { current: 'examples/website-assistant/harness.ts', tested: () => false, destination: () => undefined }).text
@@ -71,7 +74,8 @@ test("a documentation root's name leads to its documentation; its chevron still 
   const markup = renderFileTree(tree, 'files/examples/hosting/host.ts.html', { current: 'examples/hosting/host.ts', tested: () => false, destination }).text
   assert.match(
     markup,
-    /<details open><summary title="Expand to browse source files"><span class="file-tree-chevron" aria-hidden="true"><\/span><span class="tree-icon" data-glyph="api" aria-hidden="true"><\/span><a class="file-tree-doc-link" href="\.\.\/\.\.\/\.\.\/documents\/Guides\.Examples\.html" title="Open API reference" aria-label="examples: open API reference"><code>examples<\/code>/,
+    /<li class="file-tree-branch"><a class="file-tree-doc-link" href="\.\.\/\.\.\/\.\.\/documents\/Guides\.Examples\.html" title="Open API reference" aria-label="examples: open API reference"><code>examples<\/code>[\s\S]*?<\/a><details open><summary title="Expand to browse source files" aria-label="Toggle examples"><span class="file-tree-chevron" aria-hidden="true"><\/span><span class="tree-icon" data-glyph="api" aria-hidden="true"><\/span><\/summary>/,
   )
+  assert.doesNotMatch(markup, /<summary[^>]*>(?:(?!<\/summary>)[\s\S])*?<a\b/, 'file-tree summaries never nest interactive links')
   assert.equal(rows(markup).find((row) => row.link?.[2] === 'host.ts')?.link?.[1], ' aria-current="page"', 'the files under it are unchanged')
 })

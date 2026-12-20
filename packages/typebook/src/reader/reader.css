@@ -645,15 +645,15 @@ a {
 }
 @media (prefers-reduced-motion: no-preference) {
   @supports (interpolate-size: allow-keywords) {
-    :is(.documentation-tree, .file-tree) details {
+    :is(.documentation-tree, .file-tree) li:not(.tree-branch, .file-tree-branch) > details {
       interpolate-size: allow-keywords;
     }
-    :is(.documentation-tree, .file-tree) details::details-content {
+    :is(.documentation-tree, .file-tree) li:not(.tree-branch, .file-tree-branch) > details::details-content {
       block-size: 0;
       overflow: clip;
       transition: block-size 160ms ease, content-visibility 160ms allow-discrete;
     }
-    :is(.documentation-tree, .file-tree) details[open]::details-content {
+    :is(.documentation-tree, .file-tree) li:not(.tree-branch, .file-tree-branch) > details[open]::details-content {
       block-size: auto;
     }
   }
@@ -746,6 +746,47 @@ a {
 .site-menu-header #collapse-navigation:focus-visible {
   outline-offset: 2px;
 }
+.documentation-tree li.tree-branch {
+  display: grid;
+  grid-template-columns: max(var(--chevron, 0.875rem), 1.5rem) minmax(0, 1fr);
+  column-gap: var(--chevron-gap, 0.125rem);
+  align-items: start;
+}
+.documentation-tree li.tree-branch > a {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.documentation-tree li.tree-branch > details {
+  display: contents;
+}
+.documentation-tree li.tree-branch > details:not([open]) > ul {
+  display: none;
+}
+.documentation-tree li.tree-branch > details::details-content,
+.documentation-tree li.tree-branch > details > ul {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.documentation-tree li.tree-branch > details > summary {
+  grid-column: 1;
+  grid-row: 1;
+  grid-template-columns: 1fr;
+  align-items: center;
+  justify-items: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  margin-top: calc((1.5em + 0.5rem - 1.5rem) / 2);
+}
+.documentation-tree li.tree-branch > details > summary > svg {
+  margin-top: 0;
+}
+.documentation-tree li.tree-branch > details > summary:hover {
+  background: var(--color-background-secondary);
+}
+.documentation-tree li.tree-branch > details > summary:hover > svg {
+  color: var(--color-text);
+}
 .documentation-tree summary {
   display: grid;
   grid-template-columns: var(--chevron, 0.875rem) minmax(0, 1fr);
@@ -784,6 +825,12 @@ a {
 }
 .documentation-tree ul:has(> li > details) > li > :is(a, span) {
   margin-inline-start: calc(var(--chevron, 0.875rem) + var(--chevron-gap, 0.125rem));
+}
+.documentation-tree ul:has(> li.tree-branch) > li:not(.tree-branch) > :is(a, span) {
+  margin-inline-start: calc(max(var(--chevron, 0.875rem), 1.5rem) + var(--chevron-gap, 0.125rem));
+}
+.documentation-tree ul:has(> li > details) > li.tree-branch > a {
+  margin-inline-start: 0;
 }
 /*
  * A row's label is its link, or its text when it has no page. Only that box has
@@ -865,6 +912,64 @@ a {
   --tree-glyph: 16px;
   --tree-gap: 8px;
   --tree-inset: 8px;
+}
+.file-tree li.file-tree-branch {
+  display: grid;
+  grid-template-columns: calc(var(--tree-inset) + var(--tree-glyph) * 2 + var(--tree-gap) * 2) minmax(0, 1fr);
+  align-items: center;
+  min-height: 29px;
+  margin-block: 1px;
+  border-radius: 4px;
+}
+.file-tree li.file-tree-branch > a {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding-inline-end: var(--tree-inset);
+  color: var(--color-text-aside);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.file-tree li.file-tree-branch > a code {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.file-tree li.file-tree-branch > a.file-tree-doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-link);
+}
+.file-tree li.file-tree-branch > details {
+  display: contents;
+}
+.file-tree li.file-tree-branch > details:not([open]) > ul {
+  display: none;
+}
+.file-tree li.file-tree-branch > details::details-content,
+.file-tree li.file-tree-branch > details > ul {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.file-tree li.file-tree-branch > details > summary {
+  grid-column: 1;
+  grid-row: 1;
+  grid-template-columns: var(--tree-glyph) var(--tree-glyph);
+  margin-block: 0;
+  padding-inline: var(--tree-inset) var(--tree-gap);
+}
+.file-tree li.file-tree-branch:hover > details > summary,
+.file-tree li.file-tree-branch:has(> a[aria-current]) > details > summary,
+.file-tree li.file-tree-branch:hover > a,
+.file-tree li.file-tree-branch:has(> a[aria-current]) > a {
+  background: var(--color-background-secondary);
+}
+.file-tree li.file-tree-branch:hover > a {
+  color: var(--color-text);
+}
+.file-tree li.file-tree-branch > a[aria-current] {
+  color: var(--color-link);
 }
 .file-tree summary,
 .file-tree-file {
@@ -1253,11 +1358,19 @@ axiomatic-layout > .file-heading {
   line-height: 1.65;
 }
 /* Markdown tables share the prose measure and theme, with room to scan each row. */
+.prose-table-wrap {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  margin-block: var(--space-block);
+}
 .prose table {
   width: 100%;
   margin-block: var(--space-block);
   border-collapse: collapse;
   font-size: inherit;
+}
+.prose-table-wrap > table {
+  margin-block: 0;
 }
 .prose :is(th, td) {
   padding: 0.625rem 0.75rem;

@@ -139,7 +139,7 @@ test('a document opening with its title reads it once, as the page title, keepin
   assert.deepEqual(headings(page), ['<h1 id="implementing-a-host">Implementing a host</h1>'])
   assert.match(page, /^<div class="page-title"><h1 id="implementing-a-host">Implementing a host<\/h1>\s*<nav class="related"/)
   assert.match(page, /<div class="prose"><p>When you bring/, 'the prose continues after the heading')
-  assert.match(page, /<h2 id="restore-what-a-worker-needs">/)
+  assert.match(page, /<h2 id="restore-what-a-worker-needs" tabindex="-1">/)
   assert.deepEqual(body.outline.map((entry) => entry.id), ['restore-what-a-worker-needs'])
 })
 
@@ -155,7 +155,7 @@ test('an authored opening H1 owns the page title when the navigation label diffe
   assert.deepEqual(headings(page), ['<h1 id="session-lifecycle-and-recovery">Session lifecycle and recovery</h1>'])
   assert.match(page, /^<div class="page-title"><h1 id="session-lifecycle-and-recovery">Session lifecycle and recovery<\/h1>\s*<nav class="related"/)
   assert.match(page, /<div class="prose"><p>When someone asks your assistant…<\/p>/)
-  assert.match(page, /<h2 id="resume-a-session">Resume a session<\/h2>/)
+  assert.match(page, /<h2 id="resume-a-session" tabindex="-1">Resume a session<\/h2>/)
   assert.deepEqual(body.outline.map((entry) => entry.id), ['resume-a-session'])
 })
 
@@ -164,7 +164,7 @@ test('a guide without an opening H1 uses its navigation label as the page title'
   const page = renderGuide(context.page, 'Lifecycle and recovery', [], body).text
   assert.deepEqual(headings(page), ['<h1>Lifecycle and recovery</h1>'])
   assert.match(page, /<div class="prose"><p>Introductory text.<\/p>/)
-  assert.match(page, /<h2 id="resume-a-session">Resume a session<\/h2>/)
+  assert.match(page, /<h2 id="resume-a-session" tabindex="-1">Resume a session<\/h2>/)
 })
 
 test('using the opening H1 as a title preserves subsequent H1s and their distinct anchors', () => {

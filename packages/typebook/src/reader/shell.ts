@@ -140,7 +140,9 @@ function startNavigationCollapse(): void {
 
 function otherBranches(): HTMLDetailsElement[] {
   return [...document.querySelectorAll<HTMLDetailsElement>('.documentation-tree details[open]')].filter(
-    (branch) => !branch.querySelector('[aria-current="page"]'),
+    (branch) =>
+      !branch.querySelector('[aria-current="page"]') &&
+      !branch.parentElement?.querySelector(':scope > [aria-current="page"]'),
   )
 }
 
