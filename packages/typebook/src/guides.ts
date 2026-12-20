@@ -365,9 +365,19 @@ function createMarkdown(): MarkdownIt {
     const id = count ? `${base}-${count}` : base
     token.attrSet('id', id)
     const level = Number(token.tag.slice(1))
-    if (level >= 2 && level <= 3 && !environment.example) environment.outline.push({ id, text, level })
+    if (level >= 2 && level <= 3 && !environment.example) {
+      token.attrSet('tabindex', '-1')
+      environment.outline.push({ id, text, level })
+    }
     return defaultHeading(tokens, index, options, environment, self)
   }
+
+  const defaultTableOpen = instance.renderer.rules.table_open ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
+  const defaultTableClose = instance.renderer.rules.table_close ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
+  instance.renderer.rules.table_open = (tokens, index, options, environment: Environment, self) =>
+    `<div class="prose-table-wrap">${defaultTableOpen(tokens, index, options, environment, self)}`
+  instance.renderer.rules.table_close = (tokens, index, options, environment: Environment, self) =>
+    `${defaultTableClose(tokens, index, options, environment, self)}</div>`
 
   codeCallouts(instance)
   instance.block.ruler.before('fence', 'source_import', sourceImport, { alt: ['paragraph', 'reference', 'blockquote', 'list'] })

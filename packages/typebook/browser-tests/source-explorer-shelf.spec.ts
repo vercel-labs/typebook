@@ -228,7 +228,7 @@ test('the 2-bar Source Picker uses More native panel mode, preserves member widt
     await expect(panel).toBeHidden()
     const chosenLink = explorer.locator('[data-file-link][data-file-path="package.json"]')
     await expect(chosenLink).toHaveAttribute('aria-current', 'true')
-    expect(await chosenLink.evaluate((el) => el.closest('[data-source-panel]') === null)).toBe(true)
+    await expect.poll(() => chosenLink.evaluate((el) => el.closest('[data-source-panel]') === null)).toBe(true)
     await expect(chosenLink).toBeFocused()
   } else {
     await page.keyboard.press('Escape')

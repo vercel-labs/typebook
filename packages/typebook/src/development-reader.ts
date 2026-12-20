@@ -455,11 +455,49 @@ export function extractAtPropertyRules(css: string): { readonly properties: stri
 }
 
 /**
+ * Unwraps a top-level `@layer axm.layout { ... }` block emitted by
+ * `@design-axioms/layout >= 0.1.0-alpha.19` so Typebook can wrap the inner rules
+ * once inside `@layer axm.layout { @scope (...) { ... } }` without creating a
+ * nested `axm.layout.axm.layout` sublayer.
+ */
+function unwrapAxiomaticLayoutLayer(css: string): string {
+  const header = /^@layer\s+axm\.layout\s*\{\s*\n?/;
+  let out = css;
+  let result = '';
+  let i = 0;
+  while (i < out.length) {
+    const slice = out.slice(i);
+    const match = header.exec(slice);
+    if (!match || (i > 0 && out[i - 1] !== '\n')) {
+      const nextNl = out.indexOf('\n', i);
+      if (nextNl === -1) {
+        result += slice;
+        break;
+      }
+      result += out.slice(i, nextNl + 1);
+      i = nextNl + 1;
+      continue;
+    }
+    let depth = 1;
+    let cursor = i + match[0].length;
+    while (cursor < out.length && depth > 0) {
+      if (out[cursor] === '{') depth++;
+      else if (out[cursor] === '}') depth--;
+      cursor++;
+    }
+    const inner = out.slice(i + match[0].length, cursor - 1).replace(/^  /gm, '');
+    result += inner;
+    i = cursor;
+  }
+  return result;
+}
+
+/**
  * Wraps a layout stylesheet in `@layer axm.layout { @scope (<root>) to (.axm-specimen) { ... } }`
  * with any `@property` registrations hoisted to stylesheet top level.
  */
 function scopeLayoutStylesheet(css: string, root: string): string {
-  const { properties, body } = extractAtPropertyRules(css)
+  const { properties, body } = extractAtPropertyRules(unwrapAxiomaticLayoutLayer(css))
   const scoped = `@layer axm.layout {\n@scope (${root}) to (.axm-specimen) {\n${body}\n}\n}\n`
   return properties ? `${properties}\n${scoped}` : scoped
 }
@@ -488,10 +526,10 @@ async function coreLayoutStylesheet(): Promise<string> {
   ])
   // Inside `@scope (axiomatic-layout)`, selectors without `:scope` match only
   // descendants, so root `axiomatic-layout` rules include `:scope` explicitly.
-  const rootAwarePublished = published
+  const rootAwarePublished = unwrapAxiomaticLayoutLayer(published)
     .replace(/^axiomatic-layout(\[hidden\])?\s*\{/gm, ':scope$1, axiomatic-layout$1 {')
     .replace(/:where\(axiomatic-layout,/g, ':where(:scope, axiomatic-layout,')
-  const { properties: shellProperties, body: shellBody } = extractAtPropertyRules(shell)
+  const { properties: shellProperties, body: shellBody } = extractAtPropertyRules(unwrapAxiomaticLayoutLayer(shell))
   const scopedShell = shellBody
     .replace(/\[data-axm=(?:"Shell"|'Shell'|Shell)(?:\s+i)?\]/gi, ':where(.page-layout)[data-axm="Shell" i]')
     .replace(/(\[data-axm-mechanical(?:=slot)?\])/g, ':where(.page-layout) > $1')

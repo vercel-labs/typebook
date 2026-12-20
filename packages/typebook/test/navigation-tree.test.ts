@@ -94,6 +94,7 @@ test('the tree writes declaration names with their breaks, and other labels as w
   assert.match(markup, /aria-current="page"><code>assert<wbr>Sdk<wbr>Compaction<wbr>Disabled<\/code><\/a>/)
   assert.match(markup, /<a href="\.\.\/modules\/Pi\.html"><span>Pi<\/span><\/a>/, 'a linked branch keeps its label')
   assert.match(markup, /<span>Engine implementations<\/span>/)
+  assert.doesNotMatch(markup, /<summary[^>]*>(?:(?!<\/summary>)[\s\S])*?<a\b/, 'navigation summaries never nest interactive links')
 })
 
 test('subpath modules nest under their parent package module in the same category and trim redundant prefixes', () => {

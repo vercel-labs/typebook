@@ -79,7 +79,7 @@ ${html`<html lang="en">
 ${favicon}${declaredStylesheets}${declaredScripts}
 </head>
 <body>
-<main id="content" data-reader-part="main">${parts.main}</main>
+<main id="content" tabindex="-1" data-reader-part="main">${parts.main}</main>
 </body>
 </html>`}`
   }
@@ -140,7 +140,7 @@ ${head}
 <div class="header-actions"><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${theme}</div>
 </header>
 <div class="page-layout" data-layout="editorial" data-section="${activeSection}">${navPopover}
-<main class="content editorial-content" id="content" data-reader-part="main">${parts.main}</main>
+<main class="content editorial-content" id="content" tabindex="-1" data-reader-part="main">${parts.main}</main>
 </div>${footer}
 <div class="reader-update" id="reader-update" role="status" aria-live="polite" hidden></div>
 </body>
@@ -158,7 +158,7 @@ ${head}
 <div class="header-actions"><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${theme}</div>
 </header>
 <div class="page-layout" data-layout="lab" data-section="${activeSection}">
-<main class="content lab-stage" id="content" data-reader-part="main">${parts.main}</main>
+<main class="content lab-stage" id="content" tabindex="-1" data-reader-part="main">${parts.main}</main>
 </div>
 <div class="reader-update" id="reader-update" role="status" aria-live="polite" hidden></div>
 </body>
@@ -177,7 +177,7 @@ ${head}
 </header>
 <div class="page-layout" data-layout="reader" data-section="${activeSection}" data-axm="Shell">
 <div class="site-menu" id="site-menu" popover="auto" data-axm-shell-region="primary">${collapseNavigation}<div data-reader-part="navigation">${parts.navigation}</div><script>${raw(scrollBootstrap)}</script></div>
-<main class="content" id="content" data-reader-part="main" data-axm-shell-region="main">${parts.main}</main>
+<main class="content" id="content" tabindex="-1" data-reader-part="main" data-axm-shell-region="main">${parts.main}</main>
 <div class="page-menu" id="page-menu" popover="auto" data-axm-shell-region="secondary"${raw(hasOutline ? '' : ' hidden')}><p class="outline-heading">On this page</p><div data-reader-part="outline">${parts.outline}</div></div>
 </div>
 <div class="reader-update" id="reader-update" role="status" aria-live="polite" hidden></div>
@@ -211,7 +211,10 @@ export function renderNavigation(tree: readonly NavigationNode[], url: string, o
       ? html`<a href="${link(entry.url)}"${raw(current ? ' aria-current="page"' : '')}>${label}</a>`
       : label
     if (!entry.children.length) return html`<li>${anchor}</li>`
-    return html`<li><details${raw(open.has(entry.key) ? ' open' : '')}><summary data-key="${entry.key}">${raw(actionIcon('chevron-right'))}${anchor}</summary><ul>${entry.children.map(node)}</ul></details></li>`
+    if (!entry.url) {
+      return html`<li><details${raw(open.has(entry.key) ? ' open' : '')}><summary data-key="${entry.key}">${raw(actionIcon('chevron-right'))}${label}</summary><ul>${entry.children.map(node)}</ul></details></li>`
+    }
+    return html`<li class="tree-branch">${anchor}<details${raw(open.has(entry.key) ? ' open' : '')}><summary data-key="${entry.key}" aria-label="Toggle ${entry.label}">${raw(actionIcon('chevron-right'))}</summary><ul>${entry.children.map(node)}</ul></details></li>`
   }
   return html`<nav class="documentation-tree" aria-label="Documentation"><ul>${tree.map(node)}</ul></nav>`
 }
@@ -283,10 +286,14 @@ export function renderFileTree(tree: readonly FileNode[], url: string, place: Om
       if (!node.children) return html`<li>${fileRow(node, url, rows)}</li>`
       const expanded = open.slice(0, depth + 1).join('/') === node.path
       const root = place.destination(node.path)
-      const summary = root
-        ? html`<summary title="Expand to browse source files"><span class="file-tree-chevron" aria-hidden="true"></span><span class="tree-icon" data-glyph="${root.section === 'api' ? 'api' : 'guide'}" aria-hidden="true"></span>${rootLabel(node, root, url, place.current)}</summary>`
-        : html`<summary><span class="file-tree-chevron" aria-hidden="true"></span>${raw(treeIcon({ name: node.name, directory: true }))}${fileLabel(node, pagePaths.directory(node.path), url, rows)}</summary>`
-      return html`<li><details${raw(expanded ? ' open' : '')}>${summary}${level(node.children, depth + 1)}</details></li>`
+      const label = root
+        ? rootLabel(node, root, url, place.current)
+        : fileLabel(node, pagePaths.directory(node.path), url, rows)
+      const icon = root
+        ? raw(`<span class="tree-icon" data-glyph="${root.section === 'api' ? 'api' : 'guide'}" aria-hidden="true"></span>`)
+        : raw(treeIcon({ name: node.name, directory: true }))
+      const titleAttr = root ? ' title="Expand to browse source files"' : ''
+      return html`<li class="file-tree-branch">${label}<details${raw(expanded ? ' open' : '')}><summary${raw(titleAttr)} aria-label="Toggle ${node.name}"><span class="file-tree-chevron" aria-hidden="true"></span>${icon}</summary>${level(node.children, depth + 1)}</details></li>`
     })}</ul>`
   return html`<nav class="file-tree" aria-label="Files"><a class="file-tree-root" href="${relativeUrl(url, pagePaths.files)}"${raw(url === pagePaths.files ? ' aria-current="page"' : '')}>All files</a>${level(tree, 0)}</nav>`
 }
