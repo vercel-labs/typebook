@@ -375,7 +375,7 @@ function createMarkdown(): MarkdownIt {
   const defaultTableOpen = instance.renderer.rules.table_open ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
   const defaultTableClose = instance.renderer.rules.table_close ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
   instance.renderer.rules.table_open = (tokens, index, options, environment: Environment, self) =>
-    `<div class="prose-table-wrap" tabindex="0">${defaultTableOpen(tokens, index, options, environment, self)}`
+    `<div class="prose-table-wrap">${defaultTableOpen(tokens, index, options, environment, self)}`
   instance.renderer.rules.table_close = (tokens, index, options, environment: Environment, self) =>
     `${defaultTableClose(tokens, index, options, environment, self)}</div>`
 
