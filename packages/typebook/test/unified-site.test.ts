@@ -109,7 +109,7 @@ test('frontmatter layout, permalink, asset resolution, and environmentControl va
   assert.equal(frontmatterEnvironmentControl(disabled, 'docs/plain.md'), null)
 
   const badLayout = splitFrontmatter('---\nlayout: magazine\n---\n# Bad\n', 'docs/bad.md')
-  assert.throws(() => frontmatterLayout(badLayout, 'docs/bad.md'), /front matter layout must be one of reader, editorial, lab, chromeless/)
+  assert.throws(() => frontmatterLayout(badLayout, 'docs/bad.md'), /front matter layout must be one of reader, editorial, lab, stage, chromeless/)
   assert.throws(() => normalizePermalink('/_reader/hack.html', 'permalink'), /reserved prefix/)
   assert.throws(() => normalizePermalink('/../escape.html', 'permalink'), /must resolve to an \.html path/)
   assert.throws(() => resolveAssetRoute('/_media/abs.js', 'docs', [], 'scripts[0]'), /without a leading "\/"/)

@@ -177,14 +177,17 @@ export class SourceTree {
   /** The source inputs reached through an answer's dependency graph, rather than the reader's history. */
   consumed(dependencies: ReadonlyMap<string, Dependency>): {
     readonly files: ReadonlyMap<string, string>
+    readonly clientFiles: ReadonlyMap<string, string>
     readonly listings: ReadonlyMap<string, string>
     readonly links: ReadonlyMap<string, string>
   } {
     const files = new Map<string, string>()
+    const clientFiles = new Map<string, string>()
     const listings = new Map<string, string>()
     const links = new Map<string, string>()
     for (const [key, dependency] of dependencies) {
       if (key.startsWith('file:')) files.set(this.relative(key.slice(5)), dependency.fingerprint)
+      else if (key.startsWith('client-file:')) clientFiles.set(this.relative(key.slice(12)), dependency.fingerprint)
       else if (key.startsWith('listing:')) listings.set(key.slice(8), dependency.fingerprint)
       else if (key.startsWith(linkInput)) {
         const file = this.relative(key.slice(linkInput.length))
@@ -192,7 +195,7 @@ export class SourceTree {
         links.set(file, dependency.value)
       }
     }
-    return { files, listings, links }
+    return { files, clientFiles, listings, links }
   }
 
   relative(file: string): string {

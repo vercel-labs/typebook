@@ -54,6 +54,9 @@ importers:
       '@design-axioms/color':
         specifier: 0.1.0-alpha.5
         version: 0.1.0-alpha.5
+      esbuild:
+        specifier: 0.25.12
+        version: 0.25.12
       markdown-it:
         specifier: 14.3.2
         version: 14.3.2
@@ -91,9 +94,6 @@ importers:
       '@types/node':
         specifier: 24.10.4
         version: 24.10.4
-      esbuild:
-        specifier: 0.25.12
-        version: 0.25.12
       eslint-plugin-lit:
         specifier: 2.3.1
         version: 2.3.1(eslint@10.16.0)

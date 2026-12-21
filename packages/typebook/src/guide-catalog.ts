@@ -51,7 +51,7 @@ export interface ChapterJourney {
 export function guideCatalog(tree: SourceTree, configuration: DocumentationConfiguration, reads: Reads): GuideCatalog {
   const pages: Record<string, string> = {}
   const claimedUrls = new Map<string, string>([
-    [pagePaths.home, configuration.readme],
+    [configuration.apiHome, configuration.readme],
     [pagePaths.search, 'search page'],
     [pagePaths.files, 'Files index'],
   ])
@@ -60,6 +60,13 @@ export function guideCatalog(tree: SourceTree, configuration: DocumentationConfi
   }
   for (const page of configuration.onboarding?.pages ?? []) {
     claimedUrls.set(pagePaths.onboarding(page.id), `onboarding chapter ${page.id}`)
+  }
+  for (const page of configuration.pages) {
+    const existing = claimedUrls.get(page.route)
+    if (existing !== undefined)
+      throw new Error(`Duplicate published page URL ${JSON.stringify(page.route)} claimed by ${existing} and page ${page.source}`)
+    claimedUrls.set(page.route, page.source)
+    pages[page.source] ??= page.route
   }
   const visit = (file: string, segments: readonly string[], label: string | undefined): GuideDocument => {
     const authored = splitFrontmatter(readText(tree, reads, file), file)
@@ -96,12 +103,12 @@ export function guideCatalog(tree: SourceTree, configuration: DocumentationConfi
   }
   const home: GuideDocument = {
     file: configuration.readme,
-    url: pagePaths.home,
+    url: configuration.apiHome,
     title: 'API reference',
     category: undefined,
     children: [],
   }
-  pages[configuration.readme] = pagePaths.home
+  pages[configuration.readme] = configuration.apiHome
   const documents = configuration.projectDocuments.map((file) =>
     visit(file, [path.basename(file, path.extname(file))], undefined),
   )

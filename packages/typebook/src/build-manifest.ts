@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Reads } from './answers.ts'
@@ -30,6 +32,12 @@ export interface BuildManifest {
   /** Inputs of the published answers and their compiler programs, including reused answers. */
   readonly sources: {
     readonly files: Readonly<Record<string, string>>
+    /**
+     * Source files consumed exclusively by the client asset bundler (`_client/*`).
+     * Tracked so `serve` detects client edits without copying client-only files
+     * or packages into Vercel's `query.func` closure.
+     */
+    readonly clientFiles?: Readonly<Record<string, string>> | undefined
     readonly listings: Readonly<Record<string, string>>
     /**
      * The package links the programs the site was answered from resolved
@@ -65,6 +73,12 @@ export function sourcesSinceBuild(manifest: BuildManifest, tree: SourceTree): re
   const changed: string[] = []
   for (const [file, fingerprint] of Object.entries(manifest.sources.files))
     if (tree.read(file).fingerprint !== fingerprint) changed.push(file)
+  for (const [file, fingerprint] of Object.entries(manifest.sources.clientFiles ?? {})) {
+    const current = fingerprint.startsWith('sha256:')
+      ? rawFileSha256(path.resolve(tree.root, file))
+      : tree.read(file).fingerprint
+    if (current !== fingerprint && !changed.includes(file)) changed.push(file)
+  }
   // Where a link leads is compared, not what it leads to: equal bytes in another place are another project.
   for (const [place, target] of Object.entries(manifest.sources.links ?? {}))
     if (tree.link(place).target !== target) changed.push(`the package link ${place}`)
@@ -77,4 +91,12 @@ export function sourcesSinceBuild(manifest: BuildManifest, tree: SourceTree): re
     if (tree.listingFingerprint(key) !== fingerprint) changed.push('the published files')
   }
   return changed
+}
+
+function rawFileSha256(absolute: string): string {
+  try {
+    return `sha256:${createHash('sha256').update(readFileSync(absolute)).digest('hex')}`
+  } catch {
+    return 'absent'
+  }
 }

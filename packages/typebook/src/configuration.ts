@@ -9,11 +9,12 @@ import path from 'node:path/posix'
 import type { SourceTree } from './sources.ts'
 import type { Reads } from './answers.ts'
 import type { OrientationPattern } from './orientation.ts'
-import { firstHeading, splitFrontmatter } from './frontmatter.ts'
+import { firstHeading, pageLayouts, splitFrontmatter, type PageLayout } from './frontmatter.ts'
+import { clientEntryRoute, isClientScriptSource, isClientStylesheetSource, isTypeScriptClientSource } from './client-bundler.ts'
 import { sectionIcons } from './icons.ts'
 import { isSourcePath } from './source-paths.ts'
 import { filePattern } from './file-patterns.ts'
-import { isExternalUrl, normalizeSectionHref, pagePaths, resolveAssetRoute, splitFragment } from './urls.ts'
+import { isExternalUrl, normalizePermalink, normalizeSectionHref, pagePaths, resolveAssetRoute, splitFragment } from './urls.ts'
 
 export type SectionIcon = keyof typeof sectionIcons
 
@@ -65,6 +66,33 @@ export type AuthoredEntry =
       readonly githubRepository?: string
     }
 
+/** A custom HTML or Markdown page registered in `typebook.json` `pages`. */
+export interface PageConfiguration {
+  /** Canonical site-relative HTML route (e.g. `index.html`, `demo/index.html`). */
+  readonly route: string
+  /** Project-relative `.html` or `.md` source file. */
+  readonly source: string
+  /** Layout mode; defaults to `'stage'` for `.html` sources and `'reader'` for `.md`. */
+  readonly layout: PageLayout
+  readonly title?: string | undefined
+  readonly documentTitle?: string | undefined
+  readonly description?: string | undefined
+  readonly canonical?: string | undefined
+  readonly section?: string | undefined
+  readonly scripts: readonly string[]
+  readonly stylesheets: readonly string[]
+  /** Resolved module route, `null` to suppress site default, or `undefined` to inherit. */
+  readonly environmentControl?: string | null | undefined
+  /** Whether to inherit site-wide `scripts` and `stylesheets`; defaults to `true` (always `false` for `chromeless`). */
+  readonly inheritAssets: boolean
+}
+
+/** Client asset bundling options in `typebook.json` `client`. */
+export interface ClientConfiguration {
+  /** Enable esbuild ESM code splitting across client entrypoints during `buildSite`. */
+  readonly splitting: boolean
+}
+
 /** The authored documentation settings, read from the project's own configuration files. */
 export interface DocumentationConfiguration {
   readonly name: string
@@ -73,6 +101,8 @@ export interface DocumentationConfiguration {
   readonly packageRoot: string
   readonly entries: readonly EntryConfiguration[]
   readonly readme: string
+  /** Published route of the API reference overview (`index.html`, or `api/index.html` when `pages` claims `/`). */
+  readonly apiHome: string
   readonly projectDocuments: readonly string[]
   readonly categories: string | undefined
   /** Published URLs that name a declaration (`Module.name`); they lead to its home. */
@@ -89,6 +119,12 @@ export interface DocumentationConfiguration {
   readonly environmentControl: string | undefined
   /** Static directories copied verbatim into the built site with zero Typebook interference. */
   readonly passthrough: readonly PassthroughDirectory[]
+  /** Custom HTML and Markdown pages declared in `typebook.json` `pages`. */
+  readonly pages: readonly PageConfiguration[]
+  /** Client asset bundling settings. */
+  readonly client: ClientConfiguration
+  /** Map from `_client/...` entry route to project-relative source file. */
+  readonly clientEntries: Readonly<Record<string, string>>
   /** The Getting started chapters, when the project authors them. */
   readonly onboarding: OnboardingConfiguration | undefined
   /** Repository directories that are the source of a documentation section, and where that section is read. */
@@ -178,6 +214,8 @@ interface ReaderSettings {
     readonly from?: unknown
     readonly to?: unknown
   }[]
+  readonly pages?: unknown
+  readonly client?: unknown
   readonly documentationRoots?: readonly {
     readonly path: string
     readonly section: string
@@ -268,11 +306,15 @@ export function readConfiguration(tree: SourceTree, reads: Reads): Documentation
   const logo = settings.branding?.logo
   const passthrough = readPassthrough(settings.passthrough, file)
   const passthroughPrefixes = passthrough.map((entry) => entry.to)
-  const sections = readSections(settings.sections, file)
+  const clientEntries: Record<string, string> = {}
+  const client = readClientConfiguration(settings.client, file)
+  const pages = readPages(settings.pages, base, passthroughPrefixes, clientEntries, file)
+  const apiHome = pages.some((page) => page.route === pagePaths.home) ? pagePaths.apiHome : pagePaths.home
+  const sections = readSections(settings.sections, file, apiHome)
   const sectionLabels = new Map(sections.map((section) => [section.id, section.label]))
-  const scripts = readAssetList(settings.scripts, base, passthroughPrefixes, `${file}: scripts`)
-  const stylesheets = readAssetList(settings.stylesheets, base, passthroughPrefixes, `${file}: stylesheets`)
-  const environmentControl = readEnvironmentControl(settings.environmentControl, base, passthroughPrefixes, file)
+  const scripts = readAssetList(settings.scripts, base, passthroughPrefixes, `${file}: scripts`, { clientEntries, bundleMode: 'ts-only', kind: 'script' })
+  const stylesheets = readAssetList(settings.stylesheets, base, passthroughPrefixes, `${file}: stylesheets`, { clientEntries, bundleMode: 'none', kind: 'stylesheet' })
+  const environmentControl = readEnvironmentControl(settings.environmentControl, base, passthroughPrefixes, file, clientEntries, 'ts-only')
   const entries = settings.entries !== undefined
     ? readEntries(settings.entries, base, `${file}: entries`)
     : readEntries(api.entryPoints ?? [], apiBase, `${apiFile}: entryPoints`)
@@ -283,6 +325,7 @@ export function readConfiguration(tree: SourceTree, reads: Reads): Documentation
     packageRoot: settings.packageRoot !== undefined ? path.normalize(path.join(base, settings.packageRoot)) : '.',
     entries,
     readme: inBase(api.readme ?? 'README.md'),
+    apiHome,
     projectDocuments: (api.projectDocuments ?? []).map(inBase),
     categories: settings.apiCategories ? path.join(base, settings.apiCategories) : undefined,
     referenceAliases: settings.referenceAliases ?? {},
@@ -293,6 +336,9 @@ export function readConfiguration(tree: SourceTree, reads: Reads): Documentation
     stylesheets,
     environmentControl,
     passthrough,
+    pages,
+    client,
+    clientEntries,
     onboarding: settings.onboarding ? readOnboarding(tree, reads, base, settings) : undefined,
     documentationRoots: (settings.documentationRoots ?? []).flatMap((root): DocumentationRoot[] =>
       typeof root.section === 'string' && root.section.trim()
@@ -419,10 +465,23 @@ export function resolveGithubRepository(
   return resolveGithubTarget(configuration, file, moduleName)?.repository
 }
 
-const reservedPassthroughTargets = new Set(['_reader', '_media', '_capture'])
+const reservedPassthroughTargets = new Set(['_reader', '_media', '_capture', '_client'])
 
-function readSections(raw: ReaderSettings['sections'], file: string): readonly NavSection[] {
-  if (raw === undefined) return defaultNavSections
+function readSections(raw: ReaderSettings['sections'], file: string, apiHome: string = pagePaths.home): readonly NavSection[] {
+  if (raw === undefined) {
+    if (apiHome === pagePaths.home) return defaultNavSections
+    return [
+      { id: 'getting-started', label: 'Getting started', href: pagePaths.gettingStarted, icon: 'guide' },
+      {
+        id: 'api',
+        label: 'API reference',
+        href: apiHome,
+        icon: 'api',
+        match: ['api/', 'modules/', 'functions/', 'classes/', 'interfaces/', 'types/', 'enums/', 'variables/'],
+      },
+      { id: 'files', label: 'Files', href: pagePaths.files, icon: 'source' },
+    ]
+  }
   if (!Array.isArray(raw)) throw new Error(`${file}: sections must be an array`)
   const ids = new Set<string>()
   return raw.map((item, index) => {
@@ -486,17 +545,180 @@ function readPassthrough(raw: ReaderSettings['passthrough'], file: string): read
   })
 }
 
+function readClientConfiguration(raw: unknown, file: string): ClientConfiguration {
+  if (raw === undefined) return { splitting: false }
+  if (!isRecord(raw)) throw new Error(`${file}: client must be an object`)
+  const unknown = Object.keys(raw).find((key) => key !== 'splitting')
+  if (unknown !== undefined) throw new Error(`${file}: client.${unknown} is not a known setting`)
+  const splitting = raw['splitting']
+  if (splitting !== undefined && typeof splitting !== 'boolean')
+    throw new Error(`${file}: client.splitting must be a boolean`)
+  return { splitting: splitting ?? false }
+}
+
+function readPages(
+  raw: unknown,
+  fromDirectory: string,
+  passthroughPrefixes: readonly string[],
+  clientEntries: Record<string, string>,
+  file: string,
+): readonly PageConfiguration[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) throw new Error(`${file}: pages must be an array`)
+  const seenRoutes = new Set<string>()
+  return raw.map((item, index): PageConfiguration => {
+    const label = `${file}: pages[${index}]`
+    if (!isRecord(item)) throw new Error(`${label} must be an object`)
+    if (typeof item['route'] !== 'string' || !item['route'].trim())
+      throw new Error(`${label}.route must be a non-empty string`)
+    const route = normalizePermalink(item['route'], `${label}.route`)
+    if (route.startsWith('files/') || route.startsWith('getting-started/'))
+      throw new Error(`${label}.route cannot use reserved prefix ${route.split('/')[0]}/`)
+    const passthrough = passthroughPrefixes.find((prefix) => route === prefix || route.startsWith(`${prefix}/`))
+    if (passthrough)
+      throw new Error(`${label}.route ${JSON.stringify(route)} collides with passthrough directory ${JSON.stringify(passthrough)}`)
+    if (seenRoutes.has(route))
+      throw new Error(`${file}: duplicate page route ${JSON.stringify(route)} in pages`)
+    seenRoutes.add(route)
+
+    if (typeof item['source'] !== 'string' || !item['source'].trim())
+      throw new Error(`${label}.source must be a non-empty project-relative .html or .md path`)
+    const rawSource = item['source'].trim()
+    const source = rawSource.startsWith('./') || rawSource.startsWith('../')
+      ? path.normalize(path.join(fromDirectory, rawSource))
+      : path.normalize(rawSource)
+    if (!isSourcePath(source) || (!source.endsWith('.html') && !source.endsWith('.md')))
+      throw new Error(`${label}.source must be a project-relative .html or .md file path; got ${JSON.stringify(item['source'])}`)
+
+    let layout: PageLayout = source.endsWith('.html') ? 'stage' : 'reader'
+    if (item['layout'] !== undefined) {
+      if (typeof item['layout'] !== 'string' || !(pageLayouts as readonly string[]).includes(item['layout']))
+        throw new Error(`${label}.layout must be one of ${pageLayouts.join(', ')}; got ${JSON.stringify(item['layout'])}`)
+      layout = item['layout'] as PageLayout
+    }
+
+    const optionalString = (key: string): string | undefined => {
+      const value = item[key]
+      if (value === undefined) return undefined
+      if (typeof value !== 'string' || !value.trim()) throw new Error(`${label}.${key} must be a non-empty string`)
+      return value.trim()
+    }
+    const title = optionalString('title')
+    const documentTitle = optionalString('documentTitle')
+    const description = optionalString('description')
+    const canonical = optionalString('canonical')
+    const section = optionalString('section')
+
+    const scripts = readAssetList(item['scripts'], fromDirectory, passthroughPrefixes, `${label}.scripts`, {
+      clientEntries,
+      bundleMode: 'all',
+      kind: 'script',
+    })
+    const stylesheets = readAssetList(item['stylesheets'], fromDirectory, passthroughPrefixes, `${label}.stylesheets`, {
+      clientEntries,
+      bundleMode: 'all',
+      kind: 'stylesheet',
+    })
+
+    let environmentControl: string | null | undefined
+    if (Object.hasOwn(item, 'environmentControl')) {
+      const rawEnv = item['environmentControl']
+      if (rawEnv === null || rawEnv === false) environmentControl = null
+      else if (rawEnv !== undefined) {
+        if (typeof rawEnv !== 'string' || !rawEnv.trim())
+          throw new Error(`${label}.environmentControl must be a non-empty string or false`)
+        environmentControl = resolveConfiguredAsset(rawEnv, fromDirectory, passthroughPrefixes, `${label}.environmentControl`, {
+          clientEntries,
+          bundleMode: 'all',
+          kind: 'script',
+        })
+      }
+    }
+
+    let inheritAssets = layout !== 'chromeless'
+    if (item['inheritAssets'] !== undefined) {
+      if (typeof item['inheritAssets'] !== 'boolean')
+        throw new Error(`${label}.inheritAssets must be a boolean`)
+      inheritAssets = layout === 'chromeless' ? false : item['inheritAssets']
+    }
+
+    return {
+      route,
+      source,
+      layout,
+      ...(title !== undefined ? { title } : {}),
+      ...(documentTitle !== undefined ? { documentTitle } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(canonical !== undefined ? { canonical } : {}),
+      ...(section !== undefined ? { section } : {}),
+      scripts,
+      stylesheets,
+      ...(environmentControl !== undefined ? { environmentControl } : {}),
+      inheritAssets,
+    }
+  })
+}
+
+interface AssetResolutionOptions {
+  readonly clientEntries?: Record<string, string> | undefined
+  readonly bundleMode: 'none' | 'ts-only' | 'all'
+  readonly kind: 'script' | 'stylesheet'
+}
+
+/**
+ * Resolves a configured or frontmatter asset route, routing client-bundled
+ * entries to `_client/...` and static assets to `_media/...`, passthrough, or
+ * external URLs.
+ */
+export function resolveConfiguredAsset(
+  value: string,
+  fromDirectory: string,
+  passthroughPrefixes: readonly string[],
+  label: string,
+  options: AssetResolutionOptions,
+): string {
+  const trimmed = value.trim()
+  const resolved = resolveAssetRoute(trimmed, fromDirectory, passthroughPrefixes, label)
+  if (
+    options.bundleMode === 'none' ||
+    isExternalUrl(resolved) ||
+    trimmed.startsWith('_media/') ||
+    trimmed.startsWith('_reader/') ||
+    trimmed.startsWith('_client/') ||
+    !resolved.startsWith('_media/')
+  ) {
+    return resolved
+  }
+  const sourceFile = resolved.slice('_media/'.length)
+  const shouldBundle =
+    options.kind === 'stylesheet'
+      ? options.bundleMode === 'all' && isClientStylesheetSource(sourceFile)
+      : options.bundleMode === 'all'
+        ? isClientScriptSource(sourceFile)
+        : isTypeScriptClientSource(sourceFile)
+  if (!shouldBundle) return resolved
+  const route = clientEntryRoute(sourceFile)
+  if (options.clientEntries) {
+    const existing = options.clientEntries[route]
+    if (existing !== undefined && existing !== sourceFile)
+      throw new Error(`${label}: client entry route ${route} collides between ${existing} and ${sourceFile}`)
+    options.clientEntries[route] = sourceFile
+  }
+  return route
+}
+
 function readAssetList(
   raw: unknown,
   fromDirectory: string,
   passthroughPrefixes: readonly string[],
   label: string,
+  options: AssetResolutionOptions = { bundleMode: 'none', kind: 'script' },
 ): readonly string[] {
   if (raw === undefined) return []
   if (!Array.isArray(raw) || raw.some((entry) => typeof entry !== 'string'))
     throw new Error(`${label} must be an array of strings`)
   const resolved = (raw as string[]).map((entry, index) =>
-    resolveAssetRoute(entry, fromDirectory, passthroughPrefixes, `${label}[${index}]`),
+    resolveConfiguredAsset(entry, fromDirectory, passthroughPrefixes, `${label}[${index}]`, options),
   )
   return [...new Set(resolved)]
 }
@@ -506,11 +728,17 @@ function readEnvironmentControl(
   fromDirectory: string,
   passthroughPrefixes: readonly string[],
   file: string,
+  clientEntries?: Record<string, string>,
+  bundleMode: 'none' | 'ts-only' | 'all' = 'ts-only',
 ): string | undefined {
   if (raw === undefined || raw === null) return undefined
   if (typeof raw !== 'string' || !raw.trim())
     throw new Error(`${file}: environmentControl must be a non-empty string`)
-  return resolveAssetRoute(raw, fromDirectory, passthroughPrefixes, `${file}: environmentControl`)
+  return resolveConfiguredAsset(raw, fromDirectory, passthroughPrefixes, `${file}: environmentControl`, {
+    clientEntries,
+    bundleMode,
+    kind: 'script',
+  })
 }
 
 function readEntries(raw: unknown, fromDirectory: string, label: string): readonly EntryConfiguration[] {

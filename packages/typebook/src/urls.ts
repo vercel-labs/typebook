@@ -7,6 +7,7 @@ import { isSourcePath } from './source-paths.ts'
  */
 export const pagePaths = {
   home: 'index.html',
+  apiHome: 'api/index.html',
   guide: (segments: readonly string[]) => `documents/${segments.map(urlSegment).join('.')}.html`,
   module: (module: string) => `modules/${module}.html`,
   declaration: (directory: string, module: string, name: string) => `${directory}/${module}.${name}.html`,
@@ -58,7 +59,7 @@ export function normalizeSectionHref(value: string, label: string): string {
 }
 
 /** Reserved site route prefixes that authored page permalinks cannot shadow. */
-const reservedRoutePrefixes = ['_reader/', '_media/', '_capture/']
+const reservedRoutePrefixes = ['_reader/', '_media/', '_capture/', '_client/']
 
 /**
  * Normalizes a frontmatter `permalink` (e.g. `/manifesto/index.html`, `/why/`,
@@ -103,7 +104,7 @@ export function resolveAssetRoute(
     throw new Error(`${label} must be a relative asset path or http(s) URL; got ${JSON.stringify(value)}`)
   if (trimmed.includes('?') || trimmed.includes('#'))
     throw new Error(`${label} must not contain a query string or fragment; got ${JSON.stringify(value)}`)
-  if (trimmed.startsWith('_media/') || trimmed.startsWith('_reader/')) {
+  if (trimmed.startsWith('_media/') || trimmed.startsWith('_reader/') || trimmed.startsWith('_client/')) {
     if (!isSourcePath(trimmed))
       throw new Error(`${label} must not contain "." or ".." segments; got ${JSON.stringify(value)}`)
     return trimmed

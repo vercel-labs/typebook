@@ -449,6 +449,17 @@ a {
 .page-layout[data-layout='lab'] .specimen-wide {
   inline-size: 100%;
 }
+.page-layout[data-layout='stage'] {
+  display: block;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  inline-size: 100%;
+}
+.stage-content {
+  min-width: 0;
+  inline-size: 100%;
+}
 .site-menu,
 .page-menu {
   margin: 0;

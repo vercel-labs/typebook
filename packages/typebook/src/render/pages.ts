@@ -823,8 +823,8 @@ export function renderPlaceholder(title: string, message: string): Markup {
 }
 
 /** The full search page: the shared search view, which reads its query from the address. */
-export function renderSearchPage(url: string): Markup {
-  return html`<div class="search-page"><harness-documentation-search></harness-documentation-search><noscript>Search requires JavaScript. Browse the <a href="${relativeUrl(url, pagePaths.home)}">API reference</a>.</noscript></div>`
+export function renderSearchPage(url: string, apiHome: string = pagePaths.home): Markup {
+  return html`<div class="search-page"><harness-documentation-search></harness-documentation-search><noscript>Search requires JavaScript. Browse the <a href="${relativeUrl(url, apiHome)}">API reference</a>.</noscript></div>`
 }
 
 /** A Getting started page in its sequence: the authored chapter, then the way on. */

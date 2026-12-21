@@ -152,6 +152,10 @@ async function prepare(options: { readonly offerOnly?: boolean } = {}): Promise<
         fail(answer.reason)
         continue
       }
+      if (answer.status === 'reload') {
+        location.reload()
+        return
+      }
       if (answer.status === 'moved') {
         move(answer.to, answer.hashes)
         return
@@ -257,7 +261,12 @@ function apply(prepared: PreparedPage): void {
     const state = prepared.declarations.find((candidate) => candidate.name === declaration.name)
     if (state && typeof declaration.restore === 'function') declaration.restore(state.level, state.view)
   }
-  adoptContext({ page: prepared.page, visible: prepared.visible, inspection: prepared.inspection })
+  adoptContext({
+    page: prepared.page,
+    visible: prepared.visible,
+    inspection: prepared.inspection,
+    ...(prepared.client !== undefined ? { client: prepared.client } : {}),
+  })
   initializeImportFolds(folds)
   restoreReadingAnchor(main, anchor)
   restoreFocus(focused)
@@ -282,6 +291,7 @@ async function accept(): Promise<void> {
   if (!answer) return
   offered = undefined
   if (answer.status === 'prepared') apply(answer)
+  else if (answer.status === 'reload') location.reload()
   else if (answer.status === 'moved') move(answer.to, answer.hashes)
   else if (answer.status === 'failed') fail(answer.reason)
   else hideOffer()

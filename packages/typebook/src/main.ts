@@ -24,7 +24,7 @@ Options:
   --fixed-sources                       (build) Pages for hosting: their sources never change, so they never
                                         ask for updates. vercel-output requires it.
   --noindex                             (vercel-output) Send X-Robots-Tag: noindex, nofollow on every route.
-  --redirects <file>                    (vercel-output) Merge vercel.json-style redirects before static routes.
+  --redirects <file>                    (dev, serve, vercel-output) Merge vercel.json-style redirects before static routes.
   --static-only                         (vercel-output) Emit static files and config.json without the query function.`
 
 const { positionals, values } = parseArgs({
@@ -139,7 +139,8 @@ try {
     const packageSources = manifest ? manifest.settings.packageSources : host.packageSources
     const revision = manifest ? manifest.settings.revision : sourceRevision(root)
     const fixedSources = manifest ? manifest.settings.sources === 'fixed' : false
-    const reader = await startDevelopmentReader({ root, built, port: Number(values.port), host: values.host, ...host, packageSources, revision, fixedSources })
+    const redirects = values.redirects ? await readVercelRedirects(path.resolve(values.redirects)) : undefined
+    const reader = await startDevelopmentReader({ root, built, port: Number(values.port), host: values.host, ...host, packageSources, revision, fixedSources, redirects })
     const address = reader.server.address()
     const port = typeof address === 'object' && address ? address.port : values.port
     console.log(`Reader: http://${values.host}:${port}/ (${Math.round(performance.now() - started)}ms)`)

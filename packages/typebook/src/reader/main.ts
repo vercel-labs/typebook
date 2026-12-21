@@ -138,16 +138,19 @@ if (searchTrigger) {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.altKey || event.shiftKey || event.isComposing) return
+      if (event.defaultPrevented || event.altKey || event.shiftKey || event.isComposing) return
       const command = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'
       const slash = !event.ctrlKey && !event.metaKey && event.key === '/'
       if (!command && !slash) return
-      const editing = event
-        .composedPath()
-        .some(
-          (target) =>
-            target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable),
-        )
+      const path = event.composedPath()
+      const ignored =
+        path.some((target) => target instanceof Element && Boolean(target.closest('[data-reader-ignore-shortcuts]'))) ||
+        Boolean(document.activeElement?.closest('[data-reader-ignore-shortcuts]'))
+      if (ignored) return
+      const editing = path.some(
+        (target) =>
+          target instanceof HTMLElement && (target.matches('input, textarea, select') || target.isContentEditable),
+      )
       if (slash && editing) return
       event.preventDefault()
       void loadSearch().then((mod) => mod?.openSearchModal())

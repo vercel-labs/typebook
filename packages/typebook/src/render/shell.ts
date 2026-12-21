@@ -147,6 +147,25 @@ ${head}
 </html>`}`
   }
 
+  if (layout === 'stage') {
+    return `<!doctype html>
+${html`<html lang="en" class="surface-page">
+${head}
+<body>
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="site-header">
+<div class="header-leading"><a class="brand" href="${link(pagePaths.home)}" aria-label="${branding.name}">${brand}</a></div>
+<nav class="site-sections" aria-label="Documentation sections">${navSections.map(renderSectionLink)}</nav>
+<div class="header-actions"><a class="header-control" href="${link(pagePaths.search)}" data-reader-search aria-label="Search documentation" title="Search documentation">${raw(siteIcon('search', 18))}</a>${theme}</div>
+</header>
+<div class="page-layout" data-layout="stage" data-section="${activeSection}">
+<main class="stage-content" id="content" tabindex="-1" data-reader-part="main">${parts.main}</main>
+</div>
+<div class="reader-update" id="reader-update" role="status" aria-live="polite" hidden></div>
+</body>
+</html>`}`
+  }
+
   if (layout === 'lab') {
     return `<!doctype html>
 ${html`<html lang="en" class="surface-page">

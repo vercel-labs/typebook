@@ -17,6 +17,8 @@ export interface ReaderContext {
   readonly visible: string
   /** Fingerprint of the compiler state its definitions were answered from, or `none`. */
   readonly inspection: string
+  /** Fingerprint of the page's bundled `_client/*` assets, when present. */
+  readonly client?: string | undefined
 }
 
 /** A rendered expansion view, ready to replace a definition's signature. */
@@ -62,6 +64,8 @@ export interface PreparedPage extends ReaderContext {
 export type UpdateAnswer =
   | { readonly status: 'current' }
   | { readonly status: 'missing' }
+  /** Bundled client scripts/styles or interactive stage markup changed; a full reload is required. */
+  | { readonly status: 'reload' }
   /** The page's declaration is now presented elsewhere; `hashes` maps member anchors there. */
   | { readonly status: 'moved'; readonly to: string; readonly hashes: Readonly<Record<string, string>> }
   | PreparedPage
@@ -101,7 +105,14 @@ function array(value: Fields, key: string, what: string): readonly unknown[] {
 }
 
 function context(value: Fields, what: string): ReaderContext {
-  return { page: string(value, 'page', what), visible: string(value, 'visible', what), inspection: string(value, 'inspection', what) }
+  const client = value['client']
+  if (client !== undefined && typeof client !== 'string') throw new ProtocolError(`${what}.client is not a string`)
+  return {
+    page: string(value, 'page', what),
+    visible: string(value, 'visible', what),
+    inspection: string(value, 'inspection', what),
+    ...(client !== undefined ? { client } : {}),
+  }
 }
 
 /** Bound restoration work before preparing any type displays. */
@@ -155,7 +166,7 @@ function limit(prepared: Fields, what: string): { readonly limit?: ExpansionLimi
 export function parseUpdateAnswer(value: unknown): UpdateAnswer {
   const answer = record(value, 'update answer')
   const status = string(answer, 'status', 'update answer')
-  if (status === 'current' || status === 'missing') return { status }
+  if (status === 'current' || status === 'missing' || status === 'reload') return { status }
   if (status === 'moved') {
     const hashes = record(answer['hashes'], 'update answer.hashes')
     return {

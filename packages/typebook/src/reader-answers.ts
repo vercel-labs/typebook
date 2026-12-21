@@ -173,7 +173,20 @@ async function prepare(site: DocumentationSite, tree: SourceTree, update: Update
       return { status: 'moved', to: page.value.to, hashes: page.value.hashes }
     }
     const inspection = await site.inspectionFor(page.value)
+    const currentClient = page.value.clientFingerprint
+    if ((update.client ?? undefined) !== (currentClient ?? undefined)) {
+      if (tree.revision !== revision) continue
+      return { status: 'reload' }
+    }
     if (page.fingerprint === update.visible && inspection === update.inspection) return { status: 'current' }
+    if (
+      currentClient !== undefined &&
+      (page.value.layout === 'stage' || page.value.layout === 'chromeless') &&
+      page.fingerprint !== update.visible
+    ) {
+      if (tree.revision !== revision) continue
+      return { status: 'reload' }
+    }
     const present = new Set(page.value.declarations)
     const declarations: PreparedDeclaration[] = await Promise.all(
       update.declarations.filter(({ level }) => level > 0).map(async ({ name, level }) => {
@@ -188,6 +201,18 @@ async function prepare(site: DocumentationSite, tree: SourceTree, update: Update
     )
     if (tree.revision !== revision) continue
     const { title, main, navigation, outline } = page.value
-    return { status: 'prepared', revision, page: update.page, visible: page.fingerprint, inspection, title, main, navigation, outline, declarations }
+    return {
+      status: 'prepared',
+      revision,
+      page: update.page,
+      visible: page.fingerprint,
+      inspection,
+      ...(currentClient !== undefined ? { client: currentClient } : {}),
+      title,
+      main,
+      navigation,
+      outline,
+      declarations,
+    }
   }
 }
