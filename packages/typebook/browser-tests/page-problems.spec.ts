@@ -25,10 +25,12 @@ interface Origin {
 }
 
 /**
- * An origin a check owns. `/` and `/frame` are documents and `/held` is one
- * whose answer waits for the check. `/empty` and `/download` answer a
- * navigation without a document. Every other address is a working stream that
- * does not say another origin may read it, or redirects where a check says.
+ * An origin a check owns. `/` and `/frame` are documents, `/cached` is a
+ * document revalidated by ETag (304 Not Modified on repeat visits), and `/held`
+ * is one whose answer waits for the check. `/empty` and `/download` answer a
+ * navigation without a document, and `/redirect/...` redirects to `/...`. Every
+ * other address is a working stream that does not say another origin may read
+ * it, or redirects where a check says.
  */
 async function serve(options: { readonly redirectsTo?: string } = {}): Promise<Origin> {
   let release!: () => void
@@ -36,9 +38,16 @@ async function serve(options: { readonly redirectsTo?: string } = {}): Promise<O
   let arrived!: () => void
   const pending = new Promise<void>((resolve) => (arrived = resolve))
   const asked: string[] = []
+  const cachedTag = '"cached-v1"'
   const server = createServer((request, response) => {
-    const document = (text: string) => response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }).end(`<!doctype html><title>${text}</title><main>${text}</main>`)
+    const document = (text: string, headers: Record<string, string> = {}) =>
+      response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store', ...headers }).end(`<!doctype html><title>${text}</title><main>${text}</main>`)
     if (request.url === '/' || request.url === '/frame') return void document('Here')
+    if (request.url === '/cached') {
+      if (request.headers['if-none-match'] === cachedTag) return void response.writeHead(304, { etag: cachedTag, 'cache-control': 'no-cache' }).end()
+      return void document('Cached', { etag: cachedTag, 'cache-control': 'no-cache' })
+    }
+    if (request.url?.startsWith('/redirect/')) return void response.writeHead(302, { location: request.url.slice('/redirect'.length) }).end()
     if (request.url === '/empty') return void response.writeHead(204).end()
     if (request.url === '/download') return void response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="notes.txt"' }).end('Notes.\n')
     if (request.url === '/held') {
@@ -251,14 +260,16 @@ test.describe("with a navigation pending in a frame of the page, and none of the
   })
 
   // A navigation of the page that ended without taking the page is no longer pending.
-  for (const ending of ['an empty answer', 'a download'] as const)
+  for (const ending of ['an empty answer', 'a download', 'a redirected empty answer', 'a redirected download'] as const)
     test(`after a navigation of the page ended in ${ending}, the diagnostic for the page's stream is a problem`, async ({ page, problems }) => {
       const own = await serve()
       try {
         await page.goto(own.origin)
         await frameIn(page)
-        const downloaded = ending === 'a download' ? page.waitForEvent('download') : undefined
-        const stayed = await page.goto(`${own.origin}${ending === 'a download' ? 'download' : 'empty'}`).then(
+        const isDownload = ending.includes('download')
+        const downloaded = isDownload ? page.waitForEvent('download') : undefined
+        const path = ending === 'an empty answer' ? 'empty' : ending === 'a download' ? 'download' : ending === 'a redirected empty answer' ? 'redirect/empty' : 'redirect/download'
+        const stayed = await page.goto(`${own.origin}${path}`).then(
           () => false,
           () => true,
         )
@@ -269,4 +280,19 @@ test.describe("with a navigation pending in a frame of the page, and none of the
         await own.close()
       }
     })
+
+  test('after a 304 Not Modified navigation with a fragment commits, the diagnostic for the page\'s stream is a problem', async ({ page, problems }) => {
+    const own = await serve()
+    try {
+      await page.goto(`${own.origin}cached`)
+      await page.goto(own.origin)
+      const revalidated = page.waitForResponse((response) => response.url() === `${own.origin}cached` && response.status() === 304)
+      await page.goto(`${own.origin}cached#section`)
+      await revalidated
+      await frameIn(page)
+      await expectFrameDiagnosticIsAProblem(page, problems, own)
+    } finally {
+      await own.close()
+    }
+  })
 })
