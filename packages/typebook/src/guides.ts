@@ -375,9 +375,9 @@ function createMarkdown(): MarkdownIt {
   const defaultTableOpen = instance.renderer.rules.table_open ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
   const defaultTableClose = instance.renderer.rules.table_close ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options))
   instance.renderer.rules.table_open = (tokens, index, options, environment: Environment, self) =>
-    `<div class="prose-table-wrap">${defaultTableOpen(tokens, index, options, environment, self)}`
+    `<axiomatic-scroll class="prose-table-wrap">${defaultTableOpen(tokens, index, options, environment, self)}`
   instance.renderer.rules.table_close = (tokens, index, options, environment: Environment, self) =>
-    `${defaultTableClose(tokens, index, options, environment, self)}</div>`
+    `${defaultTableClose(tokens, index, options, environment, self)}</axiomatic-scroll>`
 
   codeCallouts(instance)
   instance.block.ruler.before('fence', 'source_import', sourceImport, { alt: ['paragraph', 'reference', 'blockquote', 'list'] })
@@ -850,7 +850,7 @@ function codeHeader(title: string): string {
 function codePanel(title: string | undefined, code: string, prose = false, imports = false): string {
   return (
     `<div class="code-block${prose ? ' code-prose' : ''}">${title === undefined ? '' : codeHeader(title)}` +
-    `<pre class="highlighted${imports ? ' has-import-fold' : ''}"${title === undefined ? ' tabindex="0"' : ''}><code>${code}</code></pre></div>\n`
+    `<pre class="highlighted${imports ? ' has-import-fold' : ''}"><code>${code}</code></pre></div>\n`
   )
 }
 

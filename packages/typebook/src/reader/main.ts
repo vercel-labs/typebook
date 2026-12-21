@@ -4,6 +4,7 @@ import type * as EntryRestorationModule from './entry-restoration.ts'
 import type * as InspectionModule from './inspection.ts'
 import type * as LiveUpdateModule from './live-update.ts'
 import type * as OrientationMapModule from './orientation-map.ts'
+import type * as ScrollModule from './scroll.ts'
 import type * as SearchModule from './search.ts'
 import type * as ShellModule from './shell.ts'
 import type * as SourceExplorerModule from './source-explorer.ts'
@@ -27,6 +28,7 @@ let orientationLoaded: Promise<void> | undefined
 let sourceExplorerLoaded: Promise<void> | undefined
 let codeCalloutsLoaded: Promise<void> | undefined
 let codeReflowLoaded: Promise<void> | undefined
+let scrollLoaded: Promise<void> | undefined
 let searchLoaded: Promise<typeof SearchModule> | undefined
 let inspectionLoaded: Promise<typeof InspectionModule> | undefined
 let inspectionReady = false
@@ -82,6 +84,15 @@ function loadCodeReflow(): void {
   )
 }
 
+function loadScrollReachability(): void {
+  scrollLoaded ??= loadChunk<typeof ScrollModule>('scroll.js').then(
+    (mod) => mod.startScrollReachability(),
+    () => {
+      scrollLoaded = undefined
+    },
+  )
+}
+
 function loadSearch(): Promise<typeof SearchModule | undefined> {
   if (!searchLoaded) {
     searchLoaded = loadChunk<typeof SearchModule>('search.js')
@@ -119,6 +130,7 @@ function connectFeatures(): void {
   if (document.querySelector('[data-source-explorer], harness-source-tabs')) loadSourceExplorers()
   if (document.querySelector('a.code-callout-reference, a.code-callout-badge')) loadCodeCallouts()
   if (document.querySelector('.code-block [data-axm-inline="group"]')) loadCodeReflow()
+  if (document.querySelector('axiomatic-scroll, .code-block pre, .source-listing pre')) loadScrollReachability()
   if (document.querySelector('main harness-documentation-search'))
     void loadSearch().then((mod) => mod?.startSearch())
 }

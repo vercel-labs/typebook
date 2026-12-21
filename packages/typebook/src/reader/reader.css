@@ -1848,6 +1848,17 @@ axiomatic-layout > .file-heading {
   font-size: 0.8125rem;
   line-height: 1.65;
 }
+.code-block pre:focus-visible,
+.source-listing pre:focus-visible {
+  outline: 2px solid var(--color-link, currentColor);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .code-block pre:focus-visible,
+  .source-listing pre:focus-visible {
+    outline-color: Highlight;
+  }
+}
 .code-block pre {
   padding: 12px 16px 16px;
 }

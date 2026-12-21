@@ -547,6 +547,15 @@ async function inlineLayoutStylesheet(): Promise<string> {
 }
 
 /**
+ * Scrollport layout rules from `@design-axioms/layout/scroll.css` for
+ * `<axiomatic-scroll>` (e.g. wide prose tables), stopping at `.axm-specimen`.
+ */
+async function scrollLayoutStylesheet(): Promise<string> {
+  const published = await readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/scroll.css')), 'utf8')
+  return scopeLayoutStylesheet(published, ':root')
+}
+
+/**
  * Bundles the browser code from this checkout's sources. Development keeps
  * inline source maps; a package holds the code without them.
  */
@@ -594,6 +603,7 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
         'source-explorer': path.join(implementation, 'src/reader/source-explorer.ts'),
         'code-callout-navigation': path.join(implementation, 'src/reader/code-callout-navigation.ts'),
         'code-reflow': path.join(implementation, 'src/reader/code-reflow.ts'),
+        scroll: path.join(implementation, 'src/reader/scroll.ts'),
         'prose-diff': path.join(implementation, 'src/reader/prose-component.ts'),
         'json-view': path.join(implementation, 'src/reader/json-component.ts'),
       },
@@ -621,6 +631,7 @@ export async function bundleAssets(options: { readonly sourcemap: boolean } = { 
     await sourceExplorerLayoutStylesheet(),
     await coreLayoutStylesheet(),
     await inlineLayoutStylesheet(),
+    await scrollLayoutStylesheet(),
     await readFile(path.join(implementation, 'src/reader/reader.css'), 'utf8'),
   ].join('\n')
   const assets = new Map<string, Asset>([
