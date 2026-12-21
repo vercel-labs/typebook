@@ -72,3 +72,12 @@ test('an ordinary fence names its language in the header', () => {
   const { html } = renderMarkdown('```sh\npnpm docs:build\n```\n\n```\nplain\n```\n', context)
   assert.deepEqual([...html.matchAll(/<div class="code-actions"><span class="code-language">([^<]*)<\/span>/g)].map(([, name]) => name), ['Terminal', 'Text'])
 })
+
+test('markdown tables wrap in <axiomatic-scroll> and headerless JSON source blocks omit static tabindex', () => {
+  const { html } = renderMarkdown(
+    '| Col A | Col B |\n| --- | --- |\n| one | two |\n\n```json\n{"a": 1}\n```\n',
+    context,
+  )
+  assert.match(html, /<axiomatic-scroll class="prose-table-wrap"><table>[\s\S]*?<\/table>\s*<\/axiomatic-scroll>/)
+  assert.doesNotMatch(html, /<pre class="highlighted[^"]*"[^>]*tabindex=/)
+})

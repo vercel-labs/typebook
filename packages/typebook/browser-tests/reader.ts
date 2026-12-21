@@ -46,17 +46,44 @@ export const test = base.extend<{ expectedConsoleErrors: readonly RegExp[]; expe
 
 /**
  * The page's pending navigations: requests to navigate its main frame that
- * have neither finished nor failed. One may open another page, or end in a
- * download or an empty answer and leave the page where it is.
+ * have neither committed a document nor failed. A committing response such as
+ * 304 Not Modified can finish at the network layer (`requestfinished`) before
+ * WebKit commits the new document and tears down the old one (`framenavigated`),
+ * leaving EventSource attempts from the outgoing document refused in between.
+ * Redirects replace the request they came from so the navigation stays pending
+ * across the hop. A navigation that ends in a download or an empty answer never
+ * commits and ends with `requestfailed`.
  */
 function pendingNavigations(page: Page): ReadonlySet<Request> {
   const pending = new Set<Request>()
   page.on('request', (request) => {
-    if (request.isNavigationRequest() && ofMainFrame(page, request)) pending.add(request)
+    if (!request.isNavigationRequest() || !ofMainFrame(page, request)) return
+    const previous = request.redirectedFrom()
+    if (previous) pending.delete(previous)
+    pending.add(request)
   })
-  page.on('requestfinished', (request) => pending.delete(request))
   page.on('requestfailed', (request) => pending.delete(request))
+  page.on('framenavigated', (frame) => {
+    if (frame !== page.mainFrame()) return
+    const committed = withoutHash(frame.url())
+    for (const request of pending) {
+      if (withoutHash(request.url()) === committed) {
+        pending.clear()
+        return
+      }
+    }
+  })
   return pending
+}
+
+function withoutHash(address: string): string {
+  try {
+    const url = new URL(address)
+    url.hash = ''
+    return url.href
+  } catch {
+    return address
+  }
 }
 
 /** `request.frame()` throws for a navigation that is creating its frame. */

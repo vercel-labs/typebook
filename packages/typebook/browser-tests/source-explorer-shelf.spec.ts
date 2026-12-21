@@ -93,7 +93,10 @@ test('the 2-bar Source Picker uses More native panel mode, preserves member widt
   })
   expect(closedPanelDeclinesFocus).toBe(true)
 
-  // Tab walk from Copy skips closed inert panel cleanly while visiting visible links, inline Open, More, and pre.
+  // Non-overflowing active code panel carries no phantom static tabindex.
+  await expect(explorer.locator('[data-file-panel]:not([hidden]) pre')).not.toHaveAttribute('tabindex')
+
+  // Tab walk from Copy skips closed inert panel cleanly while visiting visible links, inline Open, and More.
   await explorer.locator('[data-copy-code]').focus()
   const tabKey = process.platform === 'darwin' && page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab'
   const stops: string[] = []
@@ -110,12 +113,11 @@ test('the 2-bar Source Picker uses More native panel mode, preserves member widt
       return a.tagName.toLowerCase()
     })
     stops.push(stop)
-    if (stop === 'pre') break
+    if (stop === 'more') break
   }
   expect(stops).not.toContain('PANEL_LEAK')
   expect(stops).toContain('open')
-  expect(stops).toContain('more')
-  expect(stops.at(-1)).toBe('pre')
+  expect(stops.at(-1)).toBe('more')
 
   // Opening More at 390px removes inert, stretches items to full menu width, unwraps full paths, and stays inside viewport.
   await explorer.locator('[data-source-more]').focus()
