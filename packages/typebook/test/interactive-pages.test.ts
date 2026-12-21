@@ -441,3 +441,49 @@ test('reader protocol parses client context field and reload answer, and bundled
   const liveUpdateJs = assets.get('live-update.js')?.body as string
   assert.match(liveUpdateJs, /status\s*===\s*["']reload["']/)
 })
+
+test('client bundler resolves ?inline CSS @imports, preserves root URLs, and tracks imported partials for invalidation', async (t) => {
+  const repo = createRepo('typebook-inline-css-')
+  t.after(() => repo.cleanup())
+
+  repo.write('package.json', JSON.stringify({ name: 'inline-css-fixture', type: 'module' }))
+  repo.write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, noEmit: true, types: [] }, include: ['src'] }))
+  repo.write('src/index.ts', 'export const ok = true\n')
+  repo.write('README.md', '# Inline CSS\n')
+  repo.write('documentation/typebook.json', JSON.stringify({
+    name: 'Inline CSS',
+    pages: [
+      { route: '/', source: 'site/app.html', title: 'App', layout: 'stage', scripts: ['site/app.ts'] },
+    ],
+  }))
+  repo.write('documentation/typedoc.json', JSON.stringify({
+    tsconfig: '../tsconfig.json',
+    readme: '../README.md',
+    entryPoints: ['../src/index.ts'],
+  }))
+  repo.write('site/app.html', '<div id="host"></div>')
+  repo.write('site/tokens.css', ':host { --ink: #ededed; }\n')
+  repo.write('site/base.css', "@font-face { font-family: Geist; src: url('/geist.woff2') format('woff2'); }\n:host { color: var(--ink); }\n")
+  repo.write('site/shadow.css', "@layer tokens, base;\n@import './tokens.css' layer(tokens);\n@import './base.css' layer(base);\n")
+  repo.write('site/app.ts', "import shadowCss from './shadow.css?inline'\nconsole.log(shadowCss)\n")
+
+  const outBase = mkdtempSync(path.join(tmpdir(), 'typebook-inline-out-'))
+  t.after(() => rmSync(outBase, { recursive: true, force: true }))
+  const out = path.join(outBase, 'site')
+  const report = await buildSite({ root: repo.root, out })
+  const builtJs = readFileSync(path.join(out, '_client/site/app.js'), 'utf8')
+  assert.match(builtJs, /--ink:\s*#ededed/)
+  assert.match(builtJs, /@layer tokens,base/)
+  assert.match(builtJs, /url\(\/geist\.woff2\)|url\(['"]\/geist\.woff2['"]\)/)
+  assert.equal(existsSync(path.join(out, '_client/site/app.css')), false, '?inline does not emit a document-level companion CSS file')
+
+  const manifest = await readBuildManifest(out)
+  assert.ok(manifest.sources.clientFiles && Object.hasOwn(manifest.sources.clientFiles, 'site/tokens.css'))
+  assert.ok(Object.hasOwn(manifest.sources.clientFiles, 'site/base.css'))
+  assert.ok(Object.hasOwn(manifest.sources.clientFiles, 'site/shadow.css'))
+  assert.deepEqual(sourcesSinceBuild(manifest, new SourceTree(repo.root)), [])
+
+  repo.write('site/tokens.css', ':host { --ink: #ffffff; }\n')
+  assert.ok(sourcesSinceBuild(manifest, new SourceTree(repo.root)).includes('site/tokens.css'))
+  assert.ok(report.pages > 0)
+})

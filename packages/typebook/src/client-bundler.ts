@@ -305,12 +305,16 @@ export class ClientBundler {
     return bytes
   }
 
-  #createQueryPlugin(reads: Reads, emittedAssets: Map<string, ClientBundleAsset>): Plugin {
+  #createQueryPlugin(
+    mode: 'dev' | 'build',
+    reads: Reads,
+    emittedAssets: Map<string, ClientBundleAsset>,
+  ): Plugin {
     const tree = this.#tree
     return {
       name: 'typebook-client-queries',
       setup: (build) => {
-        build.onResolve({ filter: /\?(?:raw|url)$/ }, async (args) => {
+        build.onResolve({ filter: /\?(?:raw|url|inline)$/ }, async (args) => {
           const queryIndex = args.path.lastIndexOf('?')
           const clean = args.path.slice(0, queryIndex)
           const query = args.path.slice(queryIndex + 1)
@@ -321,7 +325,7 @@ export class ClientBundler {
           if (resolved.errors.length > 0) return { errors: resolved.errors }
           return {
             path: resolved.path,
-            namespace: query === 'raw' ? 'typebook-raw' : 'typebook-url',
+            namespace: query === 'raw' ? 'typebook-raw' : query === 'url' ? 'typebook-url' : 'typebook-inline',
           }
         })
 
@@ -336,6 +340,50 @@ export class ClientBundler {
             return { errors: [{ text: `Missing ?raw asset: ${tree.relative(absolute)}` }] }
           }
           return { contents: read.text, loader: 'text' }
+        })
+
+        build.onLoad({ filter: /.*/, namespace: 'typebook-inline' }, async (args) => {
+          const absolute = path.resolve(args.path)
+          if (!isClientStylesheetSource(absolute)) {
+            return { errors: [{ text: `?inline is only supported for .css files: ${tree.relative(absolute)}` }] }
+          }
+          const { build: esbuild } = await import('esbuild')
+          const nested = await esbuild({
+            entryPoints: [absolute],
+            bundle: true,
+            write: false,
+            metafile: true,
+            minify: mode === 'build',
+            absWorkingDir: tree.root,
+            loader: {
+              '.png': 'dataurl',
+              '.jpg': 'dataurl',
+              '.jpeg': 'dataurl',
+              '.gif': 'dataurl',
+              '.webp': 'dataurl',
+              '.svg': 'dataurl',
+              '.woff2': 'dataurl',
+              '.woff': 'dataurl',
+            },
+            plugins: [
+              {
+                name: 'typebook-inline-external-root-urls',
+                setup(inlineBuild) {
+                  inlineBuild.onResolve({ filter: /^\// }, (resolveArgs) => {
+                    if (resolveArgs.kind === 'url-token') return { path: resolveArgs.path, external: true }
+                    return undefined
+                  })
+                },
+              },
+            ],
+            logLevel: 'silent',
+          })
+          if (nested.metafile) this.#recordMetafileInputs(nested.metafile.inputs, reads)
+          const output = nested.outputFiles?.[0]
+          if (!output) {
+            return { errors: [{ text: `Failed to bundle ?inline stylesheet: ${tree.relative(absolute)}` }] }
+          }
+          return { contents: output.text, loader: 'text' }
         })
 
         build.onLoad({ filter: /.*/, namespace: 'typebook-url' }, (args) => {
@@ -366,7 +414,11 @@ export class ClientBundler {
 
   #recordMetafileInputs(inputs: Readonly<Record<string, unknown>>, reads: Reads): void {
     for (const inputPath of Object.keys(inputs)) {
-      if (inputPath.startsWith('typebook-raw:') || inputPath.startsWith('typebook-url:')) continue
+      if (
+        inputPath.startsWith('typebook-raw:') ||
+        inputPath.startsWith('typebook-url:') ||
+        inputPath.startsWith('typebook-inline:')
+      ) continue
       const absolute = path.resolve(this.#tree.root, inputPath)
       if (installationDirectory(absolute, this.#tree.root)) {
         this.#trackInstallation(absolute, reads)
@@ -413,7 +465,7 @@ export class ClientBundler {
         '.wasm': 'file',
       },
       absWorkingDir: this.#tree.root,
-      plugins: [this.#createQueryPlugin(reads, emittedAssets)],
+      plugins: [this.#createQueryPlugin(mode, reads, emittedAssets)],
       logLevel: 'silent',
     })
     if (result.metafile) this.#recordMetafileInputs(result.metafile.inputs, reads)
@@ -483,7 +535,7 @@ export class ClientBundler {
         '.wasm': 'file' as const,
       },
       absWorkingDir: this.#tree.root,
-      plugins: [this.#createQueryPlugin(reads, emittedAssets)],
+      plugins: [this.#createQueryPlugin('build', reads, emittedAssets)],
       logLevel: 'silent' as const,
     }
     if (Object.keys(jsEntries).length > 0) {
