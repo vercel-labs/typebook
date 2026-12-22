@@ -1,6 +1,6 @@
 import { defineAxiomaticScroll, registerScrollable, type ScrollableRegistration } from '@design-axioms/layout/scroll'
 
-/** Upgrades `<axiomatic-scroll>` elements and registers code scrollports for keyboard reachability. */
+/** Upgrades `<axiomatic-scroll>` elements and registers code and API signature scrollports for keyboard reachability. */
 export function startScrollReachability(): void {
   defineAxiomaticScroll()
 
@@ -10,7 +10,7 @@ export function startScrollReachability(): void {
     for (const registration of registrations) registration.dispose()
     registrations = []
 
-    for (const pre of document.querySelectorAll<HTMLElement>('.code-block pre, .source-listing pre'))
+    for (const pre of document.querySelectorAll<HTMLElement>('.code-block pre, .source-listing pre, pre.signature'))
       registrations.push(registerScrollable(pre))
   }
 

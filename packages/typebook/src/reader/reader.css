@@ -1860,13 +1860,15 @@ axiomatic-layout > .file-heading {
   line-height: 1.65;
 }
 .code-block pre:focus-visible,
-.source-listing pre:focus-visible {
+.source-listing pre:focus-visible,
+pre.signature:focus-visible {
   outline: 2px solid var(--color-link, currentColor);
   outline-offset: -2px;
 }
 @media (forced-colors: active) {
   .code-block pre:focus-visible,
-  .source-listing pre:focus-visible {
+  .source-listing pre:focus-visible,
+  pre.signature:focus-visible {
     outline-color: Highlight;
   }
 }
