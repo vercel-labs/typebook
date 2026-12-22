@@ -10,7 +10,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Reads } from './answers.ts'
-import { resolveClientEntrySource, type ClientBundleAsset } from './client-bundler.ts'
+import type { ClientBundleAsset } from './client-bundler.ts'
 import type { PassthroughDirectory } from './configuration.ts'
 import { openReader, type Reader, type ReaderOptions } from './development-reader.ts'
 import { allDocuments } from './guide-catalog.ts'
@@ -377,19 +377,14 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
   }
   if (clientRoutes.size > 0) {
     if (attempt.stale) return undefined
-    const clientEntries: Record<string, string> = { ...configuration.clientEntries }
-    for (const route of clientRoutes) {
-      if (Object.hasOwn(clientEntries, route)) continue
-      const source = resolveClientEntrySource(tree, configuration, route, attempt.reads)
-      if (source !== undefined) clientEntries[route] = source
-    }
+    const clientEntries = await site.clientEntries(attempt.reads)
     const emitted = new Map<string, ClientBundleAsset>()
     if (configuration.client.splitting) {
       const split = await site.clientBundler.splitting(clientEntries, attempt.reads)
       for (const [assetRoute, asset] of Object.entries(split.assets)) emitted.set(assetRoute, asset)
     } else {
       for (const route of Object.keys(clientEntries)) {
-        const bundle = await site.clientBundler.entry(route, configuration, attempt.reads, { portable: true })
+        const bundle = await site.clientBundler.entry(route, { clientEntries }, attempt.reads, { portable: true })
         if (!bundle) continue
         for (const [assetRoute, asset] of Object.entries(bundle.assets)) emitted.set(assetRoute, asset)
       }

@@ -87,8 +87,6 @@ export interface PageOutput {
   readonly environmentControl?: string | null | undefined
   /** Whether to inherit site-wide scripts/stylesheets; defaults to true (false on chromeless). */
   readonly inheritAssets?: boolean | undefined
-  /** Aggregate fingerprint of `_client/*` bundles referenced by this page. */
-  readonly clientFingerprint?: string | undefined
   readonly title: string
   /** Optional complete `<title>` override. */
   readonly documentTitle?: string | undefined
@@ -185,6 +183,36 @@ export class DocumentationSite extends QuerySite {
    */
   async inspectionFor(page: PageOutput): Promise<string> {
     return page.declarations.length ? this.inspectionFreshness() : 'none'
+  }
+
+  /**
+   * All explicitly configured and trusted page-declared `_client/...` entry
+   * routes mapped to their project-relative source files.
+   */
+  async clientEntries(reads = new Reads()): Promise<Readonly<Record<string, string>>> {
+    const [configuration, guides] = await Promise.all([
+      this.caches.configuration.read('', reads),
+      this.caches.guides.read('', reads),
+    ])
+    return {
+      ...configuration.clientEntries,
+      ...(guides.clientEntries ?? {}),
+      ...this.clientBundler.registeredEntries(),
+    }
+  }
+
+  /**
+   * Aggregate client-bundle fingerprint for a rendered page, using the same
+   * asset inheritance rules as `document()`.
+   */
+  async clientFor(
+    page: PageOutput,
+    options: { readonly portable?: boolean | undefined; readonly reads?: Reads | undefined } = {},
+  ): Promise<string | undefined> {
+    const reads = options.reads ?? new Reads()
+    const configuration = await this.caches.configuration.read('', reads)
+    const clientInfo = await this.#pageClientInfo(configuration, page, reads, { portable: options.portable })
+    return clientInfo.fingerprint
   }
 
   /**
@@ -289,12 +317,7 @@ export class DocumentationSite extends QuerySite {
         : output.environmentControl === null
           ? undefined
           : (output.environmentControl ?? configuration.environmentControl)
-    const clientRoutes = [
-      ...scripts,
-      ...baseStylesheets,
-      ...(environmentControl ? [environmentControl] : []),
-    ]
-    const clientInfo = await this.clientBundler.pageClientInfo(clientRoutes, configuration, reads, { portable: options.portable })
+    const clientInfo = await this.#pageClientInfo(configuration, output, reads, { portable: options.portable })
     const stylesheets = [...new Set([...baseStylesheets, ...clientInfo.companionStylesheets])]
     const isolatedRoutes = [
       ...configuration.passthrough.map((entry) => `${entry.to}/`),
@@ -305,7 +328,7 @@ export class DocumentationSite extends QuerySite {
         .filter((entry) => entry.layout === 'chromeless')
         .map((entry) => entry.route),
     ]
-    const clientFingerprint = output.clientFingerprint ?? clientInfo.fingerprint
+    const clientFingerprint = clientInfo.fingerprint
     const html = renderShell({
       url,
       section: output.section,
@@ -888,14 +911,11 @@ export class DocumentationSite extends QuerySite {
         return declaration && home ? [{ href: homeHref(home, url), label: declaration.name, qualifiedName: declaration.qualifiedName }] : []
       }),
     ]
-    const options = authoredPageOptions(configuration, authored, document.file, url, url === configuration.apiHome ? '' : 'api')
-    const clientInfo = await this.#pageClientInfo(configuration, options, reads)
+    const pageClientEntries: Record<string, string> = {}
+    const options = authoredPageOptions(configuration, authored, document.file, url, url === configuration.apiHome ? '' : 'api', pageClientEntries)
+    this.clientBundler.registerEntries(pageClientEntries)
     return {
       ...options,
-      ...(clientInfo.companionStylesheets.length
-        ? { stylesheets: [...new Set([...(options.stylesheets ?? []), ...clientInfo.companionStylesheets])] }
-        : {}),
-      ...(clientInfo.fingerprint !== undefined ? { clientFingerprint: clientInfo.fingerprint } : {}),
       title: document.title,
       main: renderGuide(url, document.title, related, body).text,
       outline: renderOutline(guideOutline(body)).text,
@@ -907,6 +927,7 @@ export class DocumentationSite extends QuerySite {
     configuration: DocumentationConfiguration,
     options: Pick<PageOutput, 'layout' | 'scripts' | 'stylesheets' | 'environmentControl' | 'inheritAssets'>,
     reads: Reads,
+    bundleOptions: { readonly portable?: boolean | undefined } = {},
   ) {
     const layout = options.layout ?? 'reader'
     const inherit = layout !== 'chromeless' && options.inheritAssets !== false
@@ -918,7 +939,12 @@ export class DocumentationSite extends QuerySite {
         : options.environmentControl === null
           ? undefined
           : (options.environmentControl ?? configuration.environmentControl)
-    return this.clientBundler.pageClientInfo([...scripts, ...stylesheets, ...(env ? [env] : [])], configuration, reads)
+    const clientRoutes = [...scripts, ...stylesheets, ...(env ? [env] : [])]
+    if (!clientRoutes.some((route) => route.startsWith('_client/'))) {
+      return { fingerprint: undefined, companionStylesheets: [] as readonly string[] }
+    }
+    const clientEntries = await this.clientEntries(reads)
+    return this.clientBundler.pageClientInfo(clientRoutes, { clientEntries }, reads, bundleOptions)
   }
 
   /** Renders a custom `.html` or `.md` page registered in `typebook.json` `pages`. */
@@ -931,7 +957,9 @@ export class DocumentationSite extends QuerySite {
   ): Promise<PageOutput> {
     const sourceText = readText(this.tree, reads, pageConfig.source)
     const authored = splitFrontmatter(sourceText, pageConfig.source)
-    const fm = authoredPageOptions(configuration, authored, pageConfig.source, url, '')
+    const pageClientEntries: Record<string, string> = {}
+    const fm = authoredPageOptions(configuration, authored, pageConfig.source, url, '', pageClientEntries)
+    this.clientBundler.registerEntries(pageClientEntries)
     const layout = pageConfig.layout
     const section: Section = pageConfig.section ?? matchSection(configuration.sections, url) ?? fm.section
     const scripts = [...new Set([...(fm.scripts ?? []), ...pageConfig.scripts])]
@@ -983,13 +1011,6 @@ export class DocumentationSite extends QuerySite {
       outline = renderOutline(guideOutline(body)).text
     }
 
-    const clientInfo = await this.#pageClientInfo(
-      configuration,
-      { layout, scripts, stylesheets, environmentControl, inheritAssets },
-      reads,
-    )
-    const mergedStylesheets = [...new Set([...stylesheets, ...clientInfo.companionStylesheets])]
-
     return {
       kind: 'page',
       found: true,
@@ -997,10 +1018,9 @@ export class DocumentationSite extends QuerySite {
       section,
       layout,
       ...(scripts.length ? { scripts } : {}),
-      ...(mergedStylesheets.length ? { stylesheets: mergedStylesheets } : {}),
+      ...(stylesheets.length ? { stylesheets } : {}),
       ...(environmentControl !== undefined ? { environmentControl } : {}),
       inheritAssets,
-      ...(clientInfo.fingerprint !== undefined ? { clientFingerprint: clientInfo.fingerprint } : {}),
       title,
       ...(documentTitle !== undefined ? { documentTitle } : {}),
       ...(description !== undefined ? { description } : {}),
@@ -1141,17 +1161,14 @@ export class DocumentationSite extends QuerySite {
     const at = sequence.indexOf(chapter)
     const previous = at > 0 ? sequence[at - 1] : undefined
     const following = at >= 0 ? sequence[at + 1] : undefined
-    const options = authoredPageOptions(configuration, authored, file, url, 'getting-started')
-    const clientInfo = await this.#pageClientInfo(configuration, options, reads)
+    const pageClientEntries: Record<string, string> = {}
+    const options = authoredPageOptions(configuration, authored, file, url, 'getting-started', pageClientEntries)
+    this.clientBundler.registerEntries(pageClientEntries)
     return {
       kind: 'page',
       found: true,
       url,
       ...options,
-      ...(clientInfo.companionStylesheets.length
-        ? { stylesheets: [...new Set([...(options.stylesheets ?? []), ...clientInfo.companionStylesheets])] }
-        : {}),
-      ...(clientInfo.fingerprint !== undefined ? { clientFingerprint: clientInfo.fingerprint } : {}),
       title: chapter.title,
       navigation,
       outline: renderOutline(guideOutline(body)).text,
@@ -1185,6 +1202,7 @@ function authoredPageOptions(
   file: string,
   url: string,
   fallbackSection: Section,
+  clientEntries?: Record<string, string>,
 ): Pick<PageOutput, 'section' | 'layout' | 'scripts' | 'stylesheets' | 'environmentControl' | 'documentTitle' | 'description' | 'canonical'> {
   const dir = path.dirname(file)
   const passthroughPrefixes = configuration.passthrough.map((entry) => entry.to)
@@ -1193,6 +1211,7 @@ function authoredPageOptions(
   const section: Section = explicitSection ?? matchSection(configuration.sections, url) ?? fallbackSection
   const scripts = frontmatterList(authored, 'scripts').map((entry, position) =>
     resolveConfiguredAsset(entry, dir, passthroughPrefixes, `${file}: front matter scripts[${position}]`, {
+      clientEntries,
       bundleMode: 'ts-only',
       kind: 'script',
     }),
@@ -1204,6 +1223,7 @@ function authoredPageOptions(
   const environmentControl =
     typeof rawEnvironment === 'string'
       ? resolveConfiguredAsset(rawEnvironment, dir, passthroughPrefixes, `${file}: front matter environmentControl`, {
+          clientEntries,
           bundleMode: 'ts-only',
           kind: 'script',
         })

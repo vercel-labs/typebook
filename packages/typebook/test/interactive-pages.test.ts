@@ -487,3 +487,188 @@ test('client bundler resolves ?inline CSS @imports, preserves root URLs, and tra
   assert.ok(sourcesSinceBuild(manifest, new SourceTree(repo.root)).includes('site/tokens.css'))
   assert.ok(report.pages > 0)
 })
+
+test('on-demand _client routes reject undeclared/ignored/hidden files and allow trusted frontmatter entries', async (t) => {
+  const repo = createRepo('typebook-client-boundary-')
+  t.after(() => repo.cleanup())
+
+  repo.write('.gitignore', 'ignored/\n')
+  repo.write('package.json', JSON.stringify({ name: 'boundary-fixture', type: 'module' }))
+  repo.write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, noEmit: true, types: [] }, include: ['src'] }))
+  repo.write('src/index.ts', 'export const boundary = true\n')
+  repo.write('README.md', '# Boundary\n')
+  repo.write('docs/guide.md', '---\nscripts:\n  - ./frontmatter-widget.ts\n---\n# Guide\n\nBody.\n')
+  repo.write('docs/frontmatter-widget.ts', 'export const fromFrontmatter = "trusted-frontmatter-script"\nconsole.log(fromFrontmatter)\n')
+  repo.write('ignored/secret-config.ts', 'export const apiKey = "TOP_SECRET_IGNORED_TOKEN"\n')
+  repo.write('ignored/secret.css', '.secret { content: "IGNORED_CSS_SECRET"; }\n')
+  repo.write('.hidden-config.ts', 'export const hiddenSecret = "TOP_SECRET_HIDDEN_TOKEN"\n')
+  repo.write('src/undeclared.ts', 'export const undeclared = "UNDECLARED_SOURCE_FILE"\n')
+  repo.write('documentation/typebook.json', JSON.stringify({
+    name: 'Boundary',
+    pages: [
+      { route: '/', source: 'site/home.html', title: 'Home', scripts: ['site/home.ts'] },
+    ],
+  }))
+  repo.write('documentation/typedoc.json', JSON.stringify({
+    tsconfig: '../tsconfig.json',
+    readme: '../README.md',
+    entryPoints: ['../src/index.ts'],
+    projectDocuments: ['../docs/guide.md'],
+  }))
+  repo.write('site/home.html', '<div id="home"></div>')
+  repo.write('site/home.ts', 'console.log("declared-home-entry")\n')
+
+  const started = await startDevelopmentReader({ root: repo.root, port: 0, host: '127.0.0.1' })
+  t.after(() => started.close())
+  const address = started.server.address()
+  assert.ok(address && typeof address === 'object')
+  const base = `http://127.0.0.1:${address.port}`
+
+  // Declared page entry and guide frontmatter entry are served.
+  const homeRes = await fetch(`${base}/_client/site/home.js`)
+  assert.equal(homeRes.status, 200)
+  assert.match(await homeRes.text(), /declared-home-entry/)
+
+  const fmRes = await fetch(`${base}/_client/docs/frontmatter-widget.js`)
+  assert.equal(fmRes.status, 200)
+  assert.match(await fmRes.text(), /trusted-frontmatter-script/)
+
+  // Undeclared, gitignored, and hidden JS/TS/CSS files must never be bundled or disclosed.
+  for (const probe of [
+    '/_client/ignored/secret-config.js',
+    '/_client/ignored/secret.css',
+    '/_client/.hidden-config.js',
+    '/_client/src/undeclared.js',
+  ]) {
+    const res = await fetch(`${base}${probe}`)
+    assert.equal(res.status, 404, `Expected 404 for undeclared client route ${probe}`)
+    const body = await res.text()
+    assert.doesNotMatch(body, /TOP_SECRET|IGNORED_CSS_SECRET|UNDECLARED_SOURCE_FILE/)
+  }
+
+  // Removing a frontmatter script withdraws its `_client/` route on the next revision.
+  repo.write('docs/guide.md', '# Guide\n\nScript removed.\n')
+  started.tree.refreshAll()
+  const removedRes = await fetch(`${base}/_client/docs/frontmatter-widget.js`)
+  assert.equal(removedRes.status, 404)
+})
+
+test('site-wide TypeScript script keeps API, search, and Files page updates current instead of reload-looping', async (t) => {
+  const repo = createRepo('typebook-global-script-')
+  t.after(() => repo.cleanup())
+
+  repo.write('package.json', JSON.stringify({ name: 'global-script-fixture', type: 'module' }))
+  repo.write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, noEmit: true, types: [] }, include: ['src'] }))
+  repo.write('src/index.ts', 'export function greet(name: string): string { return name }\n')
+  repo.write('README.md', '# Global Script\n')
+  repo.write('site/global.ts', 'console.log("global-v1")\n')
+  repo.write('documentation/typebook.json', JSON.stringify({
+    name: 'Global Script',
+    scripts: ['../site/global.ts'],
+  }))
+  repo.write('documentation/typedoc.json', JSON.stringify({
+    tsconfig: '../tsconfig.json',
+    readme: '../README.md',
+    entryPoints: ['../src/index.ts'],
+  }))
+
+  const started = await startDevelopmentReader({ root: repo.root, port: 0, host: '127.0.0.1' })
+  t.after(() => started.close())
+  const address = started.server.address()
+  assert.ok(address && typeof address === 'object')
+  const base = `http://127.0.0.1:${address.port}`
+
+  const extractMeta = (html: string) => {
+    const match = html.match(/<meta name="reader-context" content="([^"]+)"/)
+    assert.ok(match?.[1], 'expected reader-context meta tag')
+    return JSON.parse(match[1].replaceAll('&quot;', '"')) as {
+      page: string
+      visible: string
+      inspection: string
+      client?: string
+    }
+  }
+
+  for (const route of ['modules/index.html', 'search.html', 'files/index.html']) {
+    const docRes = await fetch(`${base}/${route}`)
+    assert.equal(docRes.status, 200)
+    const meta = extractMeta(await docRes.text())
+    assert.ok(meta.client, `expected client fingerprint in meta for ${route}`)
+
+    const updateRes = await fetch(`${base}/_reader/update`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...meta, declarations: [] }),
+    })
+    assert.equal(updateRes.status, 200)
+    assert.deepEqual(await updateRes.json(), { status: 'current' }, `${route} must stay current without reload looping`)
+  }
+
+  // Editing the site-wide script invalidates the client fingerprint and requests a reload.
+  const modMeta = extractMeta(await (await fetch(`${base}/modules/index.html`)).text())
+  repo.write('site/global.ts', 'console.log("global-v2")\n')
+  started.tree.refreshAll()
+  const reloadRes = await fetch(`${base}/_reader/update`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...modMeta, declarations: [] }),
+  })
+  assert.equal(reloadRes.status, 200)
+  assert.deepEqual(await reloadRes.json(), { status: 'reload' })
+})
+
+test('sourcesSinceBuild skips client-only files when includeClientFiles is false (query.func startup)', async (t) => {
+  const repo = createRepo('typebook-query-func-client-')
+  t.after(() => repo.cleanup())
+
+  repo.write('package.json', JSON.stringify({ name: 'qf-client-fixture', type: 'module' }))
+  repo.write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, noEmit: true, types: [] }, include: ['src'] }))
+  repo.write('src/index.ts', 'export const answer = 42\n')
+  repo.write('README.md', '# Query Func Client\n')
+  repo.write('site/app.html', '<div id="app"></div>')
+  repo.write('site/app.ts', 'import "./app.css"\nimport logoUrl from "./logo.png?url"\nconsole.log("client-only", logoUrl)\n')
+  repo.write('site/app.css', '.app { display: grid; }\n')
+  repo.write('site/logo.png', 'fake-png-bytes')
+  repo.write('documentation/typebook.json', JSON.stringify({
+    name: 'Query Func Client',
+    pages: [
+      { route: '/', source: 'site/app.html', title: 'App', scripts: ['site/app.ts'] },
+    ],
+  }))
+  repo.write('documentation/typedoc.json', JSON.stringify({
+    tsconfig: '../tsconfig.json',
+    readme: '../README.md',
+    entryPoints: ['../src/index.ts'],
+  }))
+
+  const outBase = mkdtempSync(path.join(tmpdir(), 'typebook-qf-out-'))
+  t.after(() => rmSync(outBase, { recursive: true, force: true }))
+  const out = path.join(outBase, 'site')
+  await buildSite({ root: repo.root, out, fixedSources: true })
+  const manifest = await readBuildManifest(out)
+  assert.ok(manifest.sources.clientFiles && Object.hasOwn(manifest.sources.clientFiles, 'site/logo.png'))
+  assert.equal(Object.hasOwn(manifest.sources.files, 'site/logo.png'), false, 'client-only ?url asset is not in manifest.sources.files')
+
+  // Simulate `query.func/project`, which packages `manifest.sources.files` without `manifest.sources.clientFiles`.
+  const packagedProject = path.join(outBase, 'func-project')
+  mkdirSync(packagedProject, { recursive: true })
+  for (const file of Object.keys(manifest.sources.files)) {
+    const src = path.join(repo.root, file)
+    if (!existsSync(src)) continue
+    const dest = path.join(packagedProject, file)
+    mkdirSync(path.dirname(dest), { recursive: true })
+    writeFileSync(dest, readFileSync(src))
+  }
+  const funcTree = new SourceTree(packagedProject, {
+    recordedInventory: manifest.sources.published,
+    settingsFile: manifest.settings.settingsFile,
+  })
+  t.after(() => funcTree.close())
+
+  assert.ok(sourcesSinceBuild(manifest, funcTree).length > 0, 'default check still catches missing client files')
+  assert.deepEqual(
+    sourcesSinceBuild(manifest, funcTree, { includeClientFiles: false }),
+    [],
+    'query.func startup check passes when client-only inputs are omitted from the function package',
+  )
+})

@@ -154,8 +154,8 @@ export async function openReader(options: ReaderOptions): Promise<Reader> {
       return asset && { status: 200, ...asset }
     }
     if (route.startsWith('_client/')) {
-      const configuration = await site.caches.configuration.read('', reads)
-      const asset = await site.clientBundler.asset(route, configuration, reads, { portable: options.portable })
+      const clientEntries = await site.clientEntries(reads)
+      const asset = await site.clientBundler.asset(route, { clientEntries }, reads, { portable: options.portable })
       return asset && { status: 200, type: asset.type, body: asset.body }
     }
     if (route.startsWith('_media/')) {
@@ -276,7 +276,9 @@ export async function startDevelopmentReader(options: DevelopmentReaderOptions):
     }
     const query = queryRoute(route)
     if (query) {
-      const answer = await answerQuery(site, tree, query, url, request.method ?? 'GET', () => body(request))
+      const answer = await answerQuery(site, tree, query, url, request.method ?? 'GET', () => body(request), {
+        portable: Boolean(built && tree.revision === built.revision),
+      })
       return json(response, answer.status, answer.value)
     }
     if (route === '_reader/work') return json(response, 200, await work(site, tree))

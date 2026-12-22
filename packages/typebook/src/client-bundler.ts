@@ -78,37 +78,19 @@ function contentTypeFor(route: string): string {
   return mimeTypes[posix.extname(route).toLowerCase()] ?? 'application/octet-stream'
 }
 
-const candidateScriptExtensions = ['.ts', '.tsx', '.mts', '.cts', '.jsx', '.js', '.mjs'] as const
-
 /**
- * Resolves a `_client/...` entry route back to its project-relative source file.
- * Checks configured entries first, then probes standard script/CSS extensions
- * for frontmatter-declared client entries.
+ * Resolves an explicitly declared `_client/...` entry route to its
+ * project-relative source file. Never probes the filesystem for undeclared
+ * routes so excluded or hidden project files cannot be disclosed.
  */
 export function resolveClientEntrySource(
-  tree: SourceTree,
   configuration: Pick<DocumentationConfiguration, 'clientEntries'>,
   route: string,
-  reads: Reads,
 ): string | undefined {
   if (!route.startsWith('_client/')) return undefined
   const configured = configuration.clientEntries[route]
-  if (configured !== undefined) return configured
-  const relative = route.slice('_client/'.length)
-  if (!isSourcePath(relative)) return undefined
-  if (relative.endsWith('.css')) {
-    const read = readClientFile(tree, relative, reads)
-    return read.text !== undefined ? relative : undefined
-  }
-  if (relative.endsWith('.js')) {
-    const stem = relative.slice(0, -'.js'.length)
-    for (const ext of candidateScriptExtensions) {
-      const candidate = `${stem}${ext}`
-      const read = readClientFile(tree, candidate, reads)
-      if (read.text !== undefined) return candidate
-    }
-  }
-  return undefined
+  if (configured === undefined || !isSourcePath(configured)) return undefined
+  return configured
 }
 
 function readClientFile(tree: SourceTree, file: string, reads: Reads) {
@@ -142,6 +124,9 @@ export class ClientBundler {
   readonly #installations = new Map<string, { readonly installation: Installation; readonly stop: () => void }>()
   readonly #binaryObservers = new Map<string, { stamp: Fingerprint; readonly stop: () => void }>()
   readonly #knownAssetOwners = new Map<string, string>()
+  #knownAssetOwnersRevision = -1
+  readonly #registeredEntries = new Map<string, string>()
+  #registeredRevision = -1
 
   constructor(tree: SourceTree) {
     this.#tree = tree
@@ -168,6 +153,34 @@ export class ClientBundler {
     this.#installations.clear()
     for (const { stop } of this.#binaryObservers.values()) stop()
     this.#binaryObservers.clear()
+    this.#knownAssetOwners.clear()
+    this.#registeredEntries.clear()
+  }
+
+  /**
+   * Registers trusted client entries discovered while rendering authored pages
+   * (such as generated chapters). Registrations clear automatically whenever
+   * the source tree advances to a new revision.
+   */
+  registerEntries(entries: Readonly<Record<string, string>>): void {
+    if (this.#registeredRevision !== this.#tree.revision) {
+      this.#registeredEntries.clear()
+      this.#registeredRevision = this.#tree.revision
+    }
+    for (const [route, source] of Object.entries(entries)) {
+      if (route.startsWith('_client/') && isSourcePath(source)) {
+        this.#registeredEntries.set(route, source)
+      }
+    }
+  }
+
+  /** Returns trusted page-declared client entries for the current source revision. */
+  registeredEntries(): Readonly<Record<string, string>> {
+    if (this.#registeredRevision !== this.#tree.revision) {
+      this.#registeredEntries.clear()
+      this.#registeredRevision = this.#tree.revision
+    }
+    return Object.fromEntries(this.#registeredEntries)
   }
 
   async entry(
@@ -176,11 +189,15 @@ export class ClientBundler {
     reads: Reads,
     options: { readonly portable?: boolean | undefined } = {},
   ): Promise<ClientEntryBundle | undefined> {
-    const source = resolveClientEntrySource(this.#tree, configuration, route, reads)
+    const source = resolveClientEntrySource(configuration, route)
     if (!source) return undefined
     const mode = options.portable ? 'build' : 'dev'
     const bundle = await this.#entryCache.read(JSON.stringify({ mode, route, source }), reads)
     if (bundle) {
+      if (this.#knownAssetOwnersRevision !== this.#tree.revision) {
+        this.#knownAssetOwners.clear()
+        this.#knownAssetOwnersRevision = this.#tree.revision
+      }
       for (const assetRoute of Object.keys(bundle.assets)) {
         if (assetRoute !== route) this.#knownAssetOwners.set(assetRoute, route)
       }
@@ -249,8 +266,12 @@ export class ClientBundler {
     }
 
     // Emitted `?url` or CSS `url()` asset under `_client/_assets/...`.
+    if (this.#knownAssetOwnersRevision !== this.#tree.revision) {
+      this.#knownAssetOwners.clear()
+      this.#knownAssetOwnersRevision = this.#tree.revision
+    }
     const knownOwner = this.#knownAssetOwners.get(route)
-    if (knownOwner) {
+    if (knownOwner && Object.hasOwn(configuration.clientEntries, knownOwner)) {
       const owner = await this.entry(knownOwner, configuration, reads, options)
       if (owner?.assets[route]) return owner.assets[route]
     }

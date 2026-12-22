@@ -29,6 +29,8 @@ export interface QueryAnswer {
 export interface QueryOptions {
   /** Precomputed build-time page visibility and offered offsets for fixed-source hosting. */
   readonly inspectionManifest?: InspectionLookup | undefined
+  /** Whether served HTML documents carry portable (`build`-mode) client fingerprints. */
+  readonly portable?: boolean | undefined
 }
 
 export function queryRoute(route: string): QueryRoute | undefined {
@@ -54,7 +56,7 @@ export async function answerQuery(
       if (error instanceof ProtocolError || error instanceof SyntaxError) return { status: 400, value: { status: 'invalid', reason: error.message } }
       throw error
     }
-    if ('page' in site) return { status: 200, value: await prepare(site, tree, update) }
+    if ('page' in site) return { status: 200, value: await prepare(site, tree, update, options.portable) }
     const entry = options.inspectionManifest?.page(update.page)
     if (!entry) return { status: 200, value: { status: 'missing' } }
     if (entry.visible === update.visible && entry.inspection === update.inspection) return { status: 200, value: { status: 'current' } }
@@ -162,7 +164,7 @@ export function offers(main: string, file: string, at: number): boolean {
  * The page and the reader's expanded definitions, prepared from one source state.
  * If the sources move while preparing, preparation starts again.
  */
-async function prepare(site: DocumentationSite, tree: SourceTree, update: UpdateRequest): Promise<UpdateAnswer> {
+async function prepare(site: DocumentationSite, tree: SourceTree, update: UpdateRequest, portable?: boolean): Promise<UpdateAnswer> {
   for (;;) {
     const revision = tree.revision
     // An address the site does not publish is answered with its not-found page, which is not remembered.
@@ -173,7 +175,8 @@ async function prepare(site: DocumentationSite, tree: SourceTree, update: Update
       return { status: 'moved', to: page.value.to, hashes: page.value.hashes }
     }
     const inspection = await site.inspectionFor(page.value)
-    const currentClient = page.value.clientFingerprint
+    const currentClient =
+      typeof site.clientFor === 'function' ? await site.clientFor(page.value, { portable }) : undefined
     if ((update.client ?? undefined) !== (currentClient ?? undefined)) {
       if (tree.revision !== revision) continue
       return { status: 'reload' }

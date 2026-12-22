@@ -1,7 +1,7 @@
 import path from 'node:path/posix'
 import type { Reads } from './answers.ts'
-import { readText, type DocumentationConfiguration, type OnboardingPage } from './configuration.ts'
-import { firstHeading, frontmatterLayout, frontmatterMapping, frontmatterPermalink, frontmatterString, splitFrontmatter, type PageLayout } from './frontmatter.ts'
+import { readText, resolveConfiguredAsset, type DocumentationConfiguration, type OnboardingPage } from './configuration.ts'
+import { firstHeading, frontmatterEnvironmentControl, frontmatterLayout, frontmatterList, frontmatterMapping, frontmatterPermalink, frontmatterString, splitFrontmatter, type Authored, type PageLayout } from './frontmatter.ts'
 import { moduleComment } from './module-comment.ts'
 import type { SourceTree } from './sources.ts'
 import { pagePaths } from './urls.ts'
@@ -34,6 +34,8 @@ export interface GuideCatalog {
   readonly modules: Readonly<Record<string, readonly string[]>>
   /** Repository file to the one page that presents it. */
   readonly pages: Readonly<Record<string, string>>
+  /** Client entry routes (`_client/...`) declared in authored page frontmatter, mapped to project-relative source files. */
+  readonly clientEntries?: Readonly<Record<string, string>> | undefined
 }
 
 /** A Getting started page: a chapter in the sequence, or a page the chapters link to. */
@@ -48,8 +50,34 @@ export interface ChapterJourney {
   readonly chapters: readonly OnboardingChapter[]
 }
 
+function collectFrontmatterClientEntries(
+  authored: Authored,
+  file: string,
+  passthroughPrefixes: readonly string[],
+  clientEntries: Record<string, string>,
+): void {
+  const dir = path.dirname(file)
+  for (const [position, entry] of frontmatterList(authored, 'scripts').entries()) {
+    resolveConfiguredAsset(entry, dir, passthroughPrefixes, `${file}: front matter scripts[${position}]`, {
+      clientEntries,
+      bundleMode: 'ts-only',
+      kind: 'script',
+    })
+  }
+  const rawEnvironment = frontmatterEnvironmentControl(authored, file)
+  if (typeof rawEnvironment === 'string') {
+    resolveConfiguredAsset(rawEnvironment, dir, passthroughPrefixes, `${file}: front matter environmentControl`, {
+      clientEntries,
+      bundleMode: 'ts-only',
+      kind: 'script',
+    })
+  }
+}
+
 export function guideCatalog(tree: SourceTree, configuration: DocumentationConfiguration, reads: Reads): GuideCatalog {
   const pages: Record<string, string> = {}
+  const clientEntries: Record<string, string> = {}
+  const passthroughPrefixes = configuration.passthrough.map((entry) => entry.to)
   const claimedUrls = new Map<string, string>([
     [configuration.apiHome, configuration.readme],
     [pagePaths.search, 'search page'],
@@ -67,9 +95,18 @@ export function guideCatalog(tree: SourceTree, configuration: DocumentationConfi
       throw new Error(`Duplicate published page URL ${JSON.stringify(page.route)} claimed by ${existing} and page ${page.source}`)
     claimedUrls.set(page.route, page.source)
     pages[page.source] ??= page.route
+    const pageRead = tree.read(page.source, reads)
+    if (pageRead.text !== undefined) {
+      collectFrontmatterClientEntries(splitFrontmatter(pageRead.text, page.source), page.source, passthroughPrefixes, clientEntries)
+    }
+  }
+  const readmeRead = tree.read(configuration.readme, reads)
+  if (readmeRead.text !== undefined) {
+    collectFrontmatterClientEntries(splitFrontmatter(readmeRead.text, configuration.readme), configuration.readme, passthroughPrefixes, clientEntries)
   }
   const visit = (file: string, segments: readonly string[], label: string | undefined): GuideDocument => {
     const authored = splitFrontmatter(readText(tree, reads, file), file)
+    collectFrontmatterClientEntries(authored, file, passthroughPrefixes, clientEntries)
     const permalink = frontmatterPermalink(authored, file)
     const url = permalink ?? pagePaths.guide(segments)
     if (permalink) {
@@ -139,6 +176,12 @@ export function guideCatalog(tree: SourceTree, configuration: DocumentationConfi
     // Chapters link to each other as `<id>.md` or as their page, `<id>.html`; a generated page is named either way too.
     pages[authored] ??= url
     pages[path.join(configuration.onboarding!.root, `${page.id}.html`)] ??= url
+    if (!page.generator) {
+      const chapterRead = tree.read(authored, reads)
+      if (chapterRead.text !== undefined) {
+        collectFrontmatterClientEntries(splitFrontmatter(chapterRead.text, authored), authored, passthroughPrefixes, clientEntries)
+      }
+    }
     return { file, url, title: page.title, category: undefined, children: [], page }
   })
   const journeys = (configuration.onboarding?.journeys ?? []).map(({ id, title, pages: ids }): ChapterJourney => ({
@@ -146,7 +189,7 @@ export function guideCatalog(tree: SourceTree, configuration: DocumentationConfi
     title,
     chapters: ids.map((page) => onboarding.find((chapter) => chapter.page.id === page)!),
   }))
-  return { home, documents, attached, onboarding, journeys, modules, pages }
+  return { home, documents, attached, onboarding, journeys, modules, pages, clientEntries }
 }
 
 /** Every published document, in catalog order: project documents, then documents attached to modules. */

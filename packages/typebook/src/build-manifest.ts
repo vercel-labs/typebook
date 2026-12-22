@@ -69,15 +69,21 @@ export async function readBuildManifest(directory: string): Promise<BuildManifes
 }
 
 /** The inputs that are no longer as the build read them. */
-export function sourcesSinceBuild(manifest: BuildManifest, tree: SourceTree): readonly string[] {
+export function sourcesSinceBuild(
+  manifest: BuildManifest,
+  tree: SourceTree,
+  options: { readonly includeClientFiles?: boolean | undefined } = {},
+): readonly string[] {
   const changed: string[] = []
   for (const [file, fingerprint] of Object.entries(manifest.sources.files))
     if (tree.read(file).fingerprint !== fingerprint) changed.push(file)
-  for (const [file, fingerprint] of Object.entries(manifest.sources.clientFiles ?? {})) {
-    const current = fingerprint.startsWith('sha256:')
-      ? rawFileSha256(path.resolve(tree.root, file))
-      : tree.read(file).fingerprint
-    if (current !== fingerprint && !changed.includes(file)) changed.push(file)
+  if (options.includeClientFiles !== false) {
+    for (const [file, fingerprint] of Object.entries(manifest.sources.clientFiles ?? {})) {
+      const current = fingerprint.startsWith('sha256:')
+        ? rawFileSha256(path.resolve(tree.root, file))
+        : tree.read(file).fingerprint
+      if (current !== fingerprint && !changed.includes(file)) changed.push(file)
+    }
   }
   // Where a link leads is compared, not what it leads to: equal bytes in another place are another project.
   for (const [place, target] of Object.entries(manifest.sources.links ?? {}))
