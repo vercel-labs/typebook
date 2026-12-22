@@ -156,6 +156,42 @@ const linkedOutput = path.join(sources, 'linked-output')
 for (const args of [['build', linked, '--out', linkedSite, '--fixed-sources'], ['vercel-output', linkedSite, '--out', linkedOutput]])
   execFileSync(process.execPath, [cli, ...args], { stdio: 'inherit' })
 
+// Isolated pnpm layout at the repository root: unscoped root link, scoped root
+// link, transitive `.pnpm/` sibling link, public-hoisted `.pnpm/node_modules/`
+// link, and an unused root link that must stay out of the packaged function.
+const isolatedRoot = path.join(sources, 'isolated-root')
+const putIso = writer(isolatedRoot)
+const linkIso = (file: string, target: string): void => {
+  mkdirSync(path.dirname(path.join(isolatedRoot, file)), { recursive: true })
+  symlinkSync(target, path.join(isolatedRoot, file), 'dir')
+}
+const isoStore = 'node_modules/.pnpm'
+putIso('.gitignore', 'node_modules/\n')
+putIso('package.json', { name: 'isolated-root', version: '1.0.0', type: 'module', dependencies: { 'root-pkg': '1.0.0', '@scope/leaf': '1.0.0', unused: '1.0.0' } })
+putIso('tsconfig.json', { compilerOptions: { strict: true, module: 'NodeNext', target: 'ES2024', types: [] }, files: ['index.ts'] })
+putIso('documentation/README.md', '# Isolated root\n')
+putIso('documentation/typebook.json', { name: 'Isolated root' })
+putIso('documentation/typedoc.json', { tsconfig: '../tsconfig.json', entryPoints: ['../index.ts'], readme: 'README.md' })
+putIso('index.ts', "import type { RootPkg } from 'root-pkg'\nimport type { Leaf } from '@scope/leaf'\nexport type IsolatedResult = { pkg: RootPkg; leaf: Leaf }\n")
+putIso(`${isoStore}/root-pkg@1.0.0/node_modules/root-pkg/package.json`, { name: 'root-pkg', version: '1.0.0', ...declared })
+putIso(`${isoStore}/root-pkg@1.0.0/node_modules/root-pkg/index.d.ts`, "import type { Leaf } from '@scope/leaf'\nexport interface RootPkg { leaf: Leaf }\n")
+linkIso(`${isoStore}/root-pkg@1.0.0/node_modules/@scope/leaf`, '../../../@scope+leaf@1.0.0/node_modules/@scope/leaf')
+linkIso('node_modules/root-pkg', '.pnpm/root-pkg@1.0.0/node_modules/root-pkg')
+putIso(`${isoStore}/@scope+leaf@1.0.0/node_modules/@scope/leaf/package.json`, { name: '@scope/leaf', version: '1.0.0', ...declared })
+putIso(`${isoStore}/@scope+leaf@1.0.0/node_modules/@scope/leaf/index.d.ts`, "import type { Hoisted } from '@scope/hoisted'\nexport interface Leaf { hoisted: Hoisted }\n")
+linkIso('node_modules/@scope/leaf', '../.pnpm/@scope+leaf@1.0.0/node_modules/@scope/leaf')
+putIso(`${isoStore}/@scope+hoisted@1.0.0/node_modules/@scope/hoisted/package.json`, { name: '@scope/hoisted', version: '1.0.0', ...declared })
+putIso(`${isoStore}/@scope+hoisted@1.0.0/node_modules/@scope/hoisted/index.d.ts`, 'export interface Hoisted { isolated: true }\n')
+linkIso(`${isoStore}/node_modules/@scope/hoisted`, '../../@scope+hoisted@1.0.0/node_modules/@scope/hoisted')
+putIso(`${isoStore}/unused@1.0.0/node_modules/unused/package.json`, { name: 'unused', version: '1.0.0', ...declared })
+putIso(`${isoStore}/unused@1.0.0/node_modules/unused/index.d.ts`, 'export declare const unused: true\n')
+linkIso('node_modules/unused', '.pnpm/unused@1.0.0/node_modules/unused')
+execFileSync('git', ['init', '-q', isolatedRoot])
+const isolatedSite = path.join(sources, 'isolated-site')
+const isolatedOutput = path.join(sources, 'isolated-output')
+for (const args of [['build', isolatedRoot, '--out', isolatedSite, '--fixed-sources'], ['vercel-output', isolatedSite, '--out', isolatedOutput]])
+  execFileSync(process.execPath, [cli, ...args], { stdio: 'inherit' })
+
 // Projects whose programs reach a package of their own through a link (`qualify-hosted-links.ts`).
 const linkedProjects = await packageLinkedProjects({ cli, sources })
 // This repository, whose installation holds the compiler that reads it.
@@ -170,6 +206,7 @@ for (const [from, name] of [
   [output, 'selected'],
   [recoveredOutput, 'recovered'],
   [linkedOutput, 'linked'],
+  [isolatedOutput, 'isolated'],
   ...Object.entries({ ...linkedProjects.outputs, ...readerProject }).map(([name, from]) => [from, name] as const),
 ])
   renameSync(from, deployed(name))
@@ -178,9 +215,10 @@ renameSync(sources, path.join(directory, 'withheld'))
 qualifyExpansion(deployed('selected'), 'value: string')
 qualifyExpansion(deployed('recovered'), 'value: number')
 qualifyLinkedInstallations(deployed('linked'))
+qualifyIsolatedRoot(deployed('isolated'))
 qualifyLinkedProjects({ deployed, ask, preload: path.join(directory, 'withheld', path.basename(linkedProjects.preload)), preserved: linkedProjects.preserved, directory })
 qualifyReaderProject({ deployed, ask, repository })
-console.log(`Qualified hosted nested install, selected configuration, recovered build, linked installations, linked packages and this repository, each from a moved output, at ${directory}`)
+console.log(`Qualified hosted nested install, selected configuration, recovered build, linked installations, isolated root install, linked packages and this repository, each from a moved output, at ${directory}`)
 
 function qualifyExpansion(hostedOutput: string, expected: string): void {
   const func = path.join(hostedOutput, 'functions/_reader/query.func')
@@ -264,6 +302,41 @@ function qualifyLinkedInstallations(hostedOutput: string): void {
   assert.deepEqual([...Object.keys(manifest.files), ...manifest.sources.published].filter((file) => file.split('/').includes('node_modules')), [])
   assert.ok('files/examples/guidance/index.ts.html' in manifest.files, 'the linked package keeps its own page')
   console.log('The packaged handler inspected each importer through its own installation.')
+}
+
+function qualifyIsolatedRoot(hostedOutput: string): void {
+  const func = path.join(hostedOutput, 'functions/_reader/query.func')
+  const html = readFileSync(path.join(hostedOutput, 'static/types/index.IsolatedResult.html'), 'utf8')
+  const context = readerContext(html)
+  const declaration = /data-declaration="([^"]+)"/.exec(html)?.[1]
+  assert.equal(declaration, 'index.IsolatedResult')
+  const [expansion, inspected] = ask(hostedOutput, [
+    `/_reader/expansion?${new URLSearchParams({ declaration, inspection: context.inspection, level: '3' })}`,
+    inspection(hostedOutput, 'index.ts', 'RootPkg', 3),
+  ])
+  assert.equal(expansion?.status, 200, JSON.stringify(expansion?.answer))
+  assert.equal(expansion?.answer.status, 'current')
+  assert.match((expansion?.answer.views ?? []).map((view) => view.text).join(' '), /isolated: true/)
+  assert.equal(inspected?.status, 200, JSON.stringify(inspected?.answer))
+  assert.equal(inspected?.answer.status, 'current')
+  assert.match(inspected?.answer.view?.text ?? '', /isolated: true/)
+
+  const inventory = JSON.parse(readFileSync(path.join(func, 'inputs.json'), 'utf8')) as {
+    readonly files: Readonly<Record<string, string>>
+    readonly links: Readonly<Record<string, string>>
+  }
+  assert.deepEqual(inventory.links, {
+    'project/node_modules/.pnpm/node_modules/@scope/hoisted': '../../@scope+hoisted@1.0.0/node_modules/@scope/hoisted',
+    'project/node_modules/.pnpm/root-pkg@1.0.0/node_modules/@scope/leaf': '../../../@scope+leaf@1.0.0/node_modules/@scope/leaf',
+    'project/node_modules/@scope/leaf': '../.pnpm/@scope+leaf@1.0.0/node_modules/@scope/leaf',
+    'project/node_modules/root-pkg': '.pnpm/root-pkg@1.0.0/node_modules/root-pkg',
+  })
+  assert.equal(
+    Object.keys(inventory.files).some((file) => file.includes('unused')),
+    false,
+    'unused root .pnpm package is excluded from packaged files',
+  )
+  console.log('The packaged handler expanded and inspected an isolated root pnpm installation.')
 }
 
 /** What a static page's questions to the function carry. */

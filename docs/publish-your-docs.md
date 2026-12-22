@@ -25,8 +25,8 @@ Build the deployment on Linux x64, the platform Vercel's Node functions use.
 The query function includes a native compiler executable from the build machine.
 A macOS build works locally but needs a Linux rebuild for deployment.
 
-Use Node 24 and install dependencies with a frozen lockfile and
-`node-linker=hoisted`. Then run:
+Use Node 24 and install dependencies with a frozen lockfile (both pnpm's default
+isolated layout and hoisted installs are supported). Then run:
 
 ```sh
 # Run your project's build here first if it generates API declarations.
@@ -39,7 +39,7 @@ A `vercel.json` for a project without a separate source build can use:
 ```json
 {
   "framework": null,
-  "installCommand": "pnpm install --frozen-lockfile --config.node-linker=hoisted",
+  "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm exec typebook build . --out .docs-site --fixed-sources && pnpm exec typebook vercel-output .docs-site"
 }
 ```

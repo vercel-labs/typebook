@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { chmod, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -334,12 +334,12 @@ export type FunctionPart = 'compiler' | 'dependencies' | 'project' | 'handler' |
  * from the same project, as `serve` does. The function holds the inputs the
  * build read, which must be as they were, and the installed declarations the
  * compiler reads for every project the site offers inspection in, found by
- * opening each of them now. The root's installed packages must be real
- * directories (as `node-linker=hoisted` installs them). An installation below
- * the root may hold links to packages of the project: the function holds each
- * link its programs can resolve through as a link, and what the compiler read
- * through it where it leads, so the compiler finds in the function what it
- * found in the project (`compilerInputs`).
+ * opening each of them now. Installations at or below the root may hold links
+ * to packages of the project or to installed packages (such as pnpm's isolated
+ * `.pnpm/` store): the function holds each link its programs can resolve
+ * through as a link, and what the compiler read through it where it leads, so
+ * the compiler finds in the function what it found in the project
+ * (`compilerInputs`).
  */
 export async function writeVercelOutput(options: VercelOutputOptions): Promise<VercelOutputReport> {
   const staticOnly = options.staticOnly ?? false
@@ -356,10 +356,6 @@ export async function writeVercelOutput(options: VercelOutputOptions): Promise<V
     compiler = builtCompiler(manifest.compiler)
     const changed = sourcesSinceBuild(manifest, new SourceTree(root, { settingsFile: manifest.settings.settingsFile }))
     if (changed.length) throw new Error(`The sources changed since ${site} was built: ${changed.slice(0, 8).join(', ')}. Build again.`)
-    const modules = path.join(root, 'node_modules')
-    const linked = existsSync(modules) && readdirSync(modules).find((entry) => !entry.startsWith('.') && lstatSync(path.join(modules, entry)).isSymbolicLink())
-    if (linked)
-      throw new Error(`node_modules/${linked} is a link. The root's own packages must be real directories: install the project with node-linker=hoisted (an .npmrc beside its package.json).`)
   }
 
   const out = path.resolve(options.out)
