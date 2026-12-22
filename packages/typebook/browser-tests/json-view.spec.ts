@@ -126,3 +126,77 @@ test('JSON files in Files open Rendered via <typebook-json>, toggle to Source, a
   await expect(page.locator('.markdown-views')).toHaveCount(0)
   await expect(page.locator('.source-listing')).toContainText('compilerOptions')
 })
+
+test.describe('bare <typebook-json> and <typebook-prose> on custom pages', () => {
+  test.use({
+    written: {
+      'documentation/typebook.json': JSON.stringify({
+        name: 'Parcels',
+        packageRoot: '..',
+        typedoc: 'typedoc.json',
+        onboarding: 'chapters.json',
+        pages: [
+          {
+            route: '/inspector/',
+            source: 'site/inspector.html',
+            title: 'Inspector',
+            layout: 'stage',
+            section: 'home',
+            scripts: ['site/inspector.ts'],
+          },
+        ],
+        documentationRoots: [
+          {
+            path: 'documentation/onboarding',
+            section: 'getting-started',
+            label: 'Guide',
+            page: 'getting-started/index.html',
+          },
+        ],
+      }),
+      'site/inspector.html': [
+        '<section class="custom-stage">',
+        '  <typebook-json id="bare-json"></typebook-json>',
+        '  <typebook-prose id="bare-prose"></typebook-prose>',
+        '</section>',
+      ].join('\n'),
+      'site/inspector.ts': [
+        'const jsonEl = document.getElementById("bare-json") as HTMLElement & { value: unknown; label: string | null; identity: string | null }',
+        'const proseEl = document.getElementById("bare-prose") as HTMLElement & { text: string; previous: string | null }',
+        'jsonEl.label = "Live Cut"',
+        'jsonEl.identity = "clip:0"',
+        'jsonEl.value = { schemaVersion: 1, rate: 4, nested: { spotlight: "hero" } }',
+        'proseEl.previous = "Keep old copy."',
+        'proseEl.text = "Keep sharper copy."',
+      ].join('\n'),
+    },
+  })
+
+  test('bare <typebook-json> and <typebook-prose> auto-upgrade and inherit Typebook theme tokens', async ({ page, project }) => {
+    const pageErrors: Error[] = []
+    page.on('pageerror', (error) => { pageErrors.push(error) })
+
+    await page.goto(`${project.origin}inspector/index.html`)
+
+    const jsonEl = page.locator('#bare-json')
+    const proseEl = page.locator('#bare-prose')
+
+    await expect(jsonEl.locator('.json-label')).toHaveText('Live Cut')
+    await expect(jsonEl.locator('.json-properties').first()).toContainText('schemaVersion')
+    await expect(proseEl.locator('ins')).toContainText('sharper')
+    expect(pageErrors).toEqual([])
+
+    // Verify bare elements inherit Typebook's theme tokens and track light/dark toggles.
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
+    const lightScheme = await jsonEl.evaluate((el) => getComputedStyle(el).getPropertyValue('--typebook-evidence-scheme').trim())
+    const lightProseScheme = await proseEl.evaluate((el) => getComputedStyle(el).getPropertyValue('--typebook-evidence-scheme').trim())
+    expect(lightScheme).toBe('light')
+    expect(lightProseScheme).toBe('light')
+
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
+    const darkScheme = await jsonEl.evaluate((el) => getComputedStyle(el).getPropertyValue('--typebook-evidence-scheme').trim())
+    const darkProseScheme = await proseEl.evaluate((el) => getComputedStyle(el).getPropertyValue('--typebook-evidence-scheme').trim())
+    expect(darkScheme).toBe('dark')
+    expect(darkProseScheme).toBe('dark')
+  })
+})

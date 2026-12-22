@@ -3,11 +3,11 @@ interface ProseReader extends HTMLElement {
   previous: string | null
 }
 
-/** Lazy-load the `@typebook/prose` element for authored prose diffs and switch between Before / Changes / After. */
+/** Lazy-load `@typebook/prose` for authored prose diffs and bare `<typebook-prose>` elements. */
 export function startProseDiffs(): void {
   let loaded: Promise<unknown> | undefined
   const connect = async () => {
-    if (!document.querySelector('[data-prose-diff]')) return
+    if (!document.querySelector('[data-prose-diff], typebook-prose')) return
     loaded ??= import(new URL('./prose-diff.js', import.meta.url).href)
     try {
       await loaded

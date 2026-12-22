@@ -1613,9 +1613,8 @@ axiomatic-layout > .file-heading {
   color: var(--color-text);
   box-shadow: 0 1px 3px #0002;
 }
-.prose-diff typebook-prose,
-.json-block typebook-json,
-.json-file-rendered typebook-json {
+typebook-prose,
+typebook-json {
   font: inherit;
   --typebook-evidence-scheme: var(--code-ui-scheme);
   --typebook-evidence-fg: var(--color-text);
