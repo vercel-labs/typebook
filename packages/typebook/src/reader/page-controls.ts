@@ -105,6 +105,27 @@ function installSpeculationRules(): void {
 }
 
 type Theme = 'light' | 'dark' | 'os'
+type ResolvedTheme = 'light' | 'dark'
+type ThemeListener = (resolved: ResolvedTheme, current: Theme) => void
+
+export interface TypebookThemeApi {
+  current(): Theme
+  resolved(): ResolvedTheme
+  set(theme: Theme): void
+  subscribe(listener: ThemeListener): () => void
+}
+
+export interface TypebookApi {
+  readonly theme: TypebookThemeApi
+  readonly ready: Promise<void>
+}
+
+declare global {
+  interface Window {
+    typebook?: TypebookApi
+  }
+}
+
 function applyImageTheme(theme: Theme): void {
   // Explicit reader choices override the operating system; System uses native media matching.
   const media = theme === 'os' ? '(prefers-color-scheme: dark)' : theme === 'dark' ? 'all' : 'not all'
@@ -117,6 +138,27 @@ const labels: Record<Theme, string> = { light: 'Light', dark: 'Dark', os: 'Syste
 function startTheme(): void {
   let currentTheme: Theme = 'os'
   let pointerSelection = false
+  const listeners = new Set<ThemeListener>()
+  const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : undefined
+  const resolveTheme = (theme: Theme): ResolvedTheme =>
+    theme === 'os' ? (darkQuery?.matches ? 'dark' : 'light') : theme
+  let lastResolved: ResolvedTheme = resolveTheme(currentTheme)
+  let lastCurrent: Theme = currentTheme
+
+  const notify = () => {
+    const nextResolved = resolveTheme(currentTheme)
+    if (nextResolved === lastResolved && currentTheme === lastCurrent) return
+    lastResolved = nextResolved
+    lastCurrent = currentTheme
+    for (const listener of [...listeners]) {
+      try {
+        listener(nextResolved, currentTheme)
+      } catch (error) {
+        console.error('window.typebook.theme subscriber failed:', error)
+      }
+    }
+  }
+
   const apply = (theme: Theme) => {
     currentTheme = theme
     applyImageTheme(theme)
@@ -129,6 +171,7 @@ function startTheme(): void {
     }
     for (const choice of document.querySelectorAll<HTMLInputElement>('input[name="reader-theme"]'))
       choice.checked = choice.value === theme
+    notify()
   }
   const stored = (): Theme => {
     try {
@@ -139,15 +182,33 @@ function startTheme(): void {
     }
   }
   const select = (theme: Theme) => {
+    const normalized: Theme = theme === 'light' || theme === 'dark' ? theme : 'os'
     try {
-      if (theme === 'os') localStorage.removeItem('reader-theme')
-      else localStorage.setItem('reader-theme', theme)
+      if (normalized === 'os') localStorage.removeItem('reader-theme')
+      else localStorage.setItem('reader-theme', normalized)
     } catch {
       // Storage is optional; the choice still applies to this page.
     }
-    apply(theme)
+    apply(normalized)
   }
   apply(stored())
+  darkQuery?.addEventListener('change', () => {
+    if (currentTheme === 'os') notify()
+  })
+  window.typebook = {
+    theme: {
+      current: () => currentTheme,
+      resolved: () => resolveTheme(currentTheme),
+      set: (theme: Theme) => select(theme),
+      subscribe: (listener: ThemeListener) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+    },
+    ready: Promise.resolve(),
+  }
   document.addEventListener('reader-updated', () => applyImageTheme(currentTheme))
   addEventListener('pageshow', (event) => {
     if (event.persisted) apply(stored())

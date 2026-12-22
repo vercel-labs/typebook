@@ -10,6 +10,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Reads } from './answers.ts'
+import type { ClientBundleAsset } from './client-bundler.ts'
 import type { PassthroughDirectory } from './configuration.ts'
 import { openReader, type Reader, type ReaderOptions } from './development-reader.ts'
 import { allDocuments } from './guide-catalog.ts'
@@ -319,14 +320,17 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
     .filter((route) => route !== pagePaths.gettingStarted || configuration.onboarding !== undefined)
   const entries = [
     pagePaths.home,
+    configuration.apiHome,
     ...(configuration.onboarding ? [pagePaths.gettingStarted] : []),
     pagePaths.files,
     pagePaths.search,
     ...sectionRoutes,
+    ...configuration.pages.map((page) => page.route),
     ...allDocuments(guides).map((document) => document.url),
     ...Object.keys(homes.redirects),
   ]
   const queue: string[] = []
+  const clientRoutes = new Set<string>()
   for (const route of [...entries, ...reader.assetNames, '_reader/search-catalog']) {
     if (seen.has(route)) continue
     seen.add(route)
@@ -335,6 +339,10 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
   while (queue.length) {
     if (attempt.stale) return undefined
     const route = queue.shift()!
+    if (route.startsWith('_client/')) {
+      clientRoutes.add(route)
+      continue
+    }
     let bytes: Buffer
     try {
       // A site is kept, and answered for by a reader opened later: its documents are portable.
@@ -367,6 +375,31 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
         queue.push(target)
       }
   }
+  if (clientRoutes.size > 0) {
+    if (attempt.stale) return undefined
+    const clientEntries = await site.clientEntries(attempt.reads)
+    const emitted = new Map<string, ClientBundleAsset>()
+    if (configuration.client.splitting) {
+      const split = await site.clientBundler.splitting(clientEntries, attempt.reads)
+      for (const [assetRoute, asset] of Object.entries(split.assets)) emitted.set(assetRoute, asset)
+    } else {
+      for (const route of Object.keys(clientEntries)) {
+        const bundle = await site.clientBundler.entry(route, { clientEntries }, attempt.reads, { portable: true })
+        if (!bundle) continue
+        for (const [assetRoute, asset] of Object.entries(bundle.assets)) emitted.set(assetRoute, asset)
+      }
+    }
+    for (const [assetRoute, asset] of emitted) {
+      const file = path.join(directory, assetRoute)
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeFile(file, asset.body)
+      const sha256 = createHash('sha256').update(asset.body).digest('hex')
+      files[assetRoute] = { bytes: asset.body.length, sha256 }
+    }
+    for (const route of clientRoutes) {
+      if (!emitted.has(route)) missing.push({ from: linkedFrom.get(route) ?? '', to: route })
+    }
+  }
   if (attempt.stale) return undefined
   const compiler = await site.compiler(attempt.reads)
   // The primary program also answers future expansions. Other programs enter
@@ -383,6 +416,7 @@ async function writeSite(reader: Reader, directory: string, place: Pick<BuildMan
     settings: place.settings,
     sources: {
       files: sorted(inputs.files),
+      ...(inputs.clientFiles.size ? { clientFiles: sorted(inputs.clientFiles) } : {}),
       listings: sorted(inputs.listings),
       ...(inputs.links.size ? { links: sorted(inputs.links) } : {}),
       published,

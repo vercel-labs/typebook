@@ -19,6 +19,7 @@ import { SourceTree } from './sources.ts'
 import { relativeUrl } from './urls.ts'
 import { openRevisionStream } from './revision-stream.ts'
 import { settingsFile, settingsPath } from './configuration.ts'
+import { compileVercelRedirect, type VercelRedirect } from './vercel-output.ts'
 
 export interface ReaderOptions {
   readonly root: string
@@ -54,6 +55,8 @@ export interface DevelopmentReaderOptions extends ReaderOptions {
    * current ones, as in development.
    */
   readonly built?: string | undefined
+  /** `vercel.json`-style redirects evaluated before static files and pages. */
+  readonly redirects?: readonly VercelRedirect[] | undefined
 }
 
 /**
@@ -103,6 +106,7 @@ const types: Readonly<Record<string, string>> = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.json': 'application/json',
+  '.jsonl': 'application/x-ndjson; charset=utf-8',
   '.map': 'application/json',
   '.txt': 'text/plain; charset=utf-8',
   '.wasm': 'application/wasm',
@@ -148,6 +152,11 @@ export async function openReader(options: ReaderOptions): Promise<Reader> {
     if (route.startsWith('_reader/')) {
       const asset = assets.get(route.slice('_reader/'.length))
       return asset && { status: 200, ...asset }
+    }
+    if (route.startsWith('_client/')) {
+      const clientEntries = await site.clientEntries(reads)
+      const asset = await site.clientBundler.asset(route, { clientEntries }, reads, { portable: options.portable })
+      return asset && { status: 200, type: asset.type, body: asset.body }
     }
     if (route.startsWith('_media/')) {
       const file = route.slice('_media/'.length)
@@ -229,8 +238,25 @@ export async function startDevelopmentReader(options: DevelopmentReaderOptions):
     })
   })
 
+  const compiledRedirects = (options.redirects ?? []).map((redirect) => {
+    const compiled = compileVercelRedirect(redirect)
+    return {
+      regex: new RegExp(compiled.src),
+      location: compiled.headers?.['Location'] ?? '',
+      status: compiled.status ?? 308,
+      has: compiled.has,
+      missing: compiled.missing,
+    }
+  })
+
   async function handle(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://reader')
+    const redirected = matchRedirect(compiledRedirects, request, url)
+    if (redirected) {
+      response.writeHead(redirected.status, { location: redirected.location })
+      response.end()
+      return
+    }
     if (url.pathname.length > 1 && url.pathname.endsWith('/')) {
       const indexRoute = `${decodeURIComponent(url.pathname).replace(/^\/+/, '')}index.html`
       const candidate =
@@ -250,7 +276,9 @@ export async function startDevelopmentReader(options: DevelopmentReaderOptions):
     }
     const query = queryRoute(route)
     if (query) {
-      const answer = await answerQuery(site, tree, query, url, request.method ?? 'GET', () => body(request))
+      const answer = await answerQuery(site, tree, query, url, request.method ?? 'GET', () => body(request), {
+        portable: Boolean(built && tree.revision === built.revision),
+      })
       return json(response, answer.status, answer.value)
     }
     if (route === '_reader/work') return json(response, 200, await work(site, tree))
@@ -384,6 +412,8 @@ export const cascadeLayerOrder = `@layer
   axm.typebook.components,
   axm.site.editorial,
   axm.site.instruments,
+  axm.site.page,
+  axm.site.stage,
   axm.sim,
   axm.regimes;`
 
@@ -736,6 +766,76 @@ function json(response: http.ServerResponse, status: number, value: unknown): vo
 function notFound(response: http.ServerResponse): void {
   response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
   response.end('Not found')
+}
+
+interface CompiledRedirectRule {
+  readonly regex: RegExp
+  readonly location: string
+  readonly status: number
+  readonly has?: readonly Record<string, unknown>[] | undefined
+  readonly missing?: readonly Record<string, unknown>[] | undefined
+}
+
+function matchRedirect(
+  rules: readonly CompiledRedirectRule[],
+  request: http.IncomingMessage,
+  url: URL,
+): { readonly status: number; readonly location: string } | undefined {
+  if (!rules.length) return undefined
+  const pathname = decodeURIComponent(url.pathname)
+  for (const rule of rules) {
+    const match = rule.regex.exec(pathname)
+    if (!match) continue
+    const captures: Record<string, string> = { ...(match.groups ?? {}) }
+    if (rule.has && !rule.has.every((cond) => matchesCondition(cond, request, url, captures))) continue
+    if (rule.missing && rule.missing.some((cond) => matchesCondition(cond, request, url))) continue
+    const location = rule.location.replace(/\$([A-Za-z_][A-Za-z0-9_]*|\d+)/g, (full, name: string) => {
+      if (/^\d+$/.test(name)) return match[Number(name)] ?? ''
+      return Object.hasOwn(captures, name) ? (captures[name] ?? '') : full
+    })
+    const withQuery = url.search && !location.includes('?') ? `${location}${url.search}` : location
+    return { status: rule.status, location: withQuery }
+  }
+  return undefined
+}
+
+function matchesCondition(
+  condition: Record<string, unknown>,
+  request: http.IncomingMessage,
+  url: URL,
+  captures?: Record<string, string>,
+): boolean {
+  const type = condition['type']
+  const key = typeof condition['key'] === 'string' ? condition['key'] : undefined
+  const expected = typeof condition['value'] === 'string' ? condition['value'] : undefined
+  let actual: string | undefined
+  if (type === 'query' && key) {
+    actual = url.searchParams.get(key) ?? undefined
+  } else if (type === 'header' && key) {
+    const raw = request.headers[key.toLowerCase()]
+    actual = Array.isArray(raw) ? raw.join(', ') : raw
+  } else if (type === 'host') {
+    actual = request.headers.host?.split(':')[0]
+  } else if (type === 'cookie' && key) {
+    const cookieHeader = request.headers.cookie ?? ''
+    for (const part of cookieHeader.split(';')) {
+      const [name, ...rest] = part.trim().split('=')
+      if (name === key) {
+        actual = rest.join('=')
+        break
+      }
+    }
+  }
+  if (actual === undefined) return false
+  if (expected === undefined) {
+    if (captures && key) captures[key] = actual
+    return true
+  }
+  const regex = new RegExp(`^${expected}$`)
+  const matched = regex.exec(actual)
+  if (!matched) return false
+  if (captures && matched.groups) Object.assign(captures, matched.groups)
+  return true
 }
 
 async function body(request: http.IncomingMessage): Promise<string> {

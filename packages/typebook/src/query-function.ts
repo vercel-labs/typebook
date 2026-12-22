@@ -133,7 +133,8 @@ export function createQueryHandler(
     })
     if (verifyInputs) {
       // The inventory is what was packaged. This is what the build saw: its files, and where its package links led.
-      const changed = sourcesSinceBuild(manifest, tree)
+      // Client-only bundle inputs are served statically from `.vercel/output/static` and intentionally omitted from `query.func`.
+      const changed = sourcesSinceBuild(manifest, tree, { includeClientFiles: false })
       if (changed.length) throw new Error(`The packaged project is not the one the site was built from: ${changed.slice(0, 8).join(', ')}`)
     }
     const inspectionManifest = createInspectionLookup(rawInspectionManifest)

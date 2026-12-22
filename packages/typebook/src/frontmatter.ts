@@ -1,7 +1,7 @@
 import { parseDocument } from 'yaml'
 import { normalizePermalink } from './urls.ts'
 
-export const pageLayouts = ['reader', 'editorial', 'lab', 'chromeless'] as const
+export const pageLayouts = ['reader', 'editorial', 'lab', 'stage', 'chromeless'] as const
 export type PageLayout = (typeof pageLayouts)[number]
 
 export interface Authored {

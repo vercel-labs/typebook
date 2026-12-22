@@ -21,6 +21,8 @@ Paths in this file are relative to `documentation/` unless stated otherwise.
 | `githubRepository` | `owner/repo` for optional revision links in Files. |
 | `documentationRoots` | Map repository-relative directories to documentation sections. |
 | `files.include` | [Publish further files as plain text](#publish-additional-text-files), by path pattern from the project root. |
+| `pages` | [Custom HTML or Markdown pages](#interactive-pages-and-client-assets), such as a landing page or interactive playground. |
+| `client.splitting` | Enable ESM code splitting across bundled client entrypoints during `build`. |
 | `referenceAliases` | Map old page URLs to current module or declaration names. |
 | `orientationPatterns` | Name the patterns whose roles declarations play, each with a `title` and ordered `roles`, for [orientation maps](link-to-apis-and-source.md#show-a-names-place-among-related-apis). |
 | `branding.logo` | Light and dark asset paths, width and height. |
@@ -89,6 +91,95 @@ cannot follow.
 `dev` follows an edit to the setting: adding a pattern publishes its files and
 resolves the links to them, and removing it withdraws both.
 
+## Interactive pages and client assets
+
+Add `pages` in `documentation/typebook.json` to mount custom HTML fragments or
+Markdown pages at chosen routes without switching tools:
+
+```json
+{
+  "pages": [
+    {
+      "route": "/",
+      "source": "site/landing.html",
+      "layout": "stage",
+      "title": "Overview",
+      "scripts": ["site/landing.ts"],
+      "stylesheets": ["site/landing.css"]
+    },
+    {
+      "route": "/playground/",
+      "source": "site/playground.html",
+      "layout": "stage",
+      "title": "Playground",
+      "scripts": ["site/playground.ts"],
+      "stylesheets": ["site/playground.css"]
+    }
+  ],
+  "client": {
+    "splitting": true
+  }
+}
+```
+
+Bare paths inside `pages` (`source`, `scripts`, `stylesheets`) are relative to
+the project root (paths starting with `./` or `../` resolve relative to
+`documentation/`). Each entry accepts:
+
+- `route` — site-relative URL such as `/` or `/playground/`. When a page claims
+  `/`, the API reference overview moves automatically to `/api/`.
+- `source` — a `.html` fragment (or full HTML document, from which `<head>`
+  metadata and `<body>` are extracted) or a `.md` file.
+- `layout` — `reader`, `editorial`, `lab`, `stage`, or `chromeless`. Defaults
+  to `stage` for `.html` sources and `reader` for `.md` sources. `stage` keeps
+  the Typebook header, navigation, search, and theme controls while giving the
+  page a full-bleed viewport container below `--reader-header-height`;
+  `chromeless` omits the Typebook shell entirely.
+- `title`, `documentTitle`, `description`, `canonical`, `section`,
+  `environmentControl`, and `inheritAssets` — optional metadata and shell
+  controls (`inheritAssets` defaults to `true`, except `chromeless` which is
+  always `false`).
+- `scripts` and `stylesheets` — project-relative client entrypoints or external
+  URLs.
+
+Local TypeScript (`.ts`, `.tsx`, `.jsx`) scripts anywhere in configuration, and
+local scripts or stylesheets attached to `pages`, are bundled lazily on demand
+with `esbuild` under `_client/...` and invalidated automatically when any
+imported file changes during `dev`. Sites that declare no bundled client
+entries never load `esbuild`. Set `"client": { "splitting": true }` to emit
+shared ESM chunks across bundled entrypoints in `build`.
+
+Bundled client modules support three asset import queries:
+
+- `?raw` — imports the file contents as a UTF-8 string.
+- `?url` — emits the file under `_client/assets/` with a content hash and
+  exports its site-relative URL.
+- `?inline` — bundles a CSS file (resolving relative `@import` rules and
+  inlining relative asset URLs while leaving root-relative `/...` URLs
+  external) and exports the resulting CSS string, suitable for adopted
+  stylesheets or Shadow DOM roots without emitting a document-level stylesheet.
+
+### Page runtime and keyboard shortcuts
+
+Reader pages expose `window.typebook` for interactive scripts that coordinate
+with the shell:
+
+- `window.typebook.ready` — resolves once the reader controls have initialized.
+- `window.typebook.theme.current()` — returns the selected theme preference
+  (`'light' | 'dark' | 'os'`).
+- `window.typebook.theme.resolved()` — returns the active rendered theme
+  (`'light' | 'dark'`).
+- `window.typebook.theme.set(theme)` — updates and persists the selected theme.
+- `window.typebook.theme.subscribe(listener)` — registers
+  `(resolved, current) => void` for subsequent theme changes (including OS
+  color-scheme switches while `'os'` is active) and returns an unsubscribe
+  function.
+
+Interactive regions can add `data-reader-ignore-shortcuts` on a container
+element (including a Shadow DOM host) to prevent Typebook's single-key reader
+shortcuts such as `/` (search) and `]` (sidebar) from firing while focus is
+inside that surface.
+
 ## Guide frontmatter
 
 A guide listed in `projectDocuments` can open with YAML frontmatter:
@@ -114,8 +205,11 @@ Run the installed `typebook` binary through your package scripts or
 | `vercel-output .docs-site` | Assemble static files and a query function in `.vercel/output`. |
 
 `dev` and `serve` accept `--port` (default `4318`) and `--host` (default
-`127.0.0.1`). `serve` and `vercel-output` accept `--root` when the source project
-has moved. `vercel-output` accepts `--out` for its output directory.
+`127.0.0.1`). `dev`, `serve`, and `vercel-output` accept `--redirects <file>`
+to merge `vercel.json`-style redirects ahead of static routes. `serve` and
+`vercel-output` accept `--root` when the source project has moved.
+`vercel-output` accepts `--out` for its output directory and `--static-only` to
+emit static files without the serverless query function.
 
 `--media-root` points to a captured media collection. You can also set its default
 with `TYPEBOOK_MEDIA_ROOT`. `--package-source <built>=<source>` adds a mapping between a
