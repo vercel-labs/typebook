@@ -4,11 +4,11 @@ interface JsonReader extends HTMLElement {
   identity: string | null
 }
 
-/** Lazy-load `@typebook/json` for JSON guide blocks and JSON files in Files, and toggle Rendered / Source views. */
+/** Lazy-load `@typebook/json` for JSON guide blocks, JSON files in Files, and bare `<typebook-json>` elements. */
 export function startJsonViews(): void {
   let loaded: Promise<unknown> | undefined
   const connect = async () => {
-    if (!document.querySelector('[data-json-view]')) return
+    if (!document.querySelector('[data-json-view], typebook-json')) return
     loaded ??= import(new URL('./json-view.js', import.meta.url).href)
     try {
       await loaded
