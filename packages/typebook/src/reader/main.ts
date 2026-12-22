@@ -130,7 +130,7 @@ function connectFeatures(): void {
   if (document.querySelector('[data-source-explorer], harness-source-tabs')) loadSourceExplorers()
   if (document.querySelector('a.code-callout-reference, a.code-callout-badge')) loadCodeCallouts()
   if (document.querySelector('.code-block [data-axm-inline="group"]')) loadCodeReflow()
-  if (document.querySelector('axiomatic-scroll, .code-block pre, .source-listing pre')) loadScrollReachability()
+  if (document.querySelector('axiomatic-scroll, .code-block pre, .source-listing pre, pre.signature')) loadScrollReachability()
   if (document.querySelector('main harness-documentation-search'))
     void loadSearch().then((mod) => mod?.startSearch())
 }
