@@ -253,16 +253,11 @@ export class ClientBundler {
     const direct = await this.entry(route, configuration, reads, options)
     if (direct?.assets[route]) return direct.assets[route]
 
-    // Companion CSS emitted from a JS/TS entry (e.g. `_client/site/hero.css` from `_client/site/hero.js`).
-    if (route.endsWith('.css')) {
-      const jsRoute = `${route.slice(0, -'.css'.length)}.js`
-      const owner = await this.entry(jsRoute, configuration, reads, options)
-      if (owner?.assets[route]) return owner.assets[route]
-      if (route.endsWith('.bundle.css')) {
-        const bundleJsRoute = `${route.slice(0, -'.bundle.css'.length)}.js`
-        const bundleOwner = await this.entry(bundleJsRoute, configuration, reads, options)
-        if (bundleOwner?.assets[route]) return bundleOwner.assets[route]
-      }
+    // Companion CSS emitted from a JS/TS entry (`_client/site/app.bundle.css` from `_client/site/app.js`).
+    if (route.endsWith('.bundle.css')) {
+      const bundleJsRoute = `${route.slice(0, -'.bundle.css'.length)}.js`
+      const bundleOwner = await this.entry(bundleJsRoute, configuration, reads, options)
+      if (bundleOwner?.assets[route]) return bundleOwner.assets[route]
     }
 
     // Emitted `?url` or CSS `url()` asset under `_client/_assets/...`.
@@ -494,7 +489,10 @@ export class ClientBundler {
     const companionStylesheets: string[] = []
     for (const file of result.outputFiles ?? []) {
       const rel = path.relative(virtualOutdir, file.path).split(path.sep).join('/')
-      const assetRoute = `_client/${rel}`
+      const rawRoute = `_client/${rel}`
+      // Namespace JS/TS companion CSS as `<stem>.bundle.css` so a page can declare both `app.ts` and `app.css`.
+      const assetRoute =
+        !isCss && rawRoute === `_client/${entryKey}.css` ? `_client/${entryKey}.bundle.css` : rawRoute
       const body = Buffer.from(file.contents)
       assets[assetRoute] = { route: assetRoute, type: contentTypeFor(assetRoute), body }
       if (!isCss && assetRoute.endsWith('.css')) companionStylesheets.push(assetRoute)
@@ -566,18 +564,23 @@ export class ClientBundler {
         splitting: true,
         chunkNames: 'chunks/[name]-[hash]',
       })
+      const companionRoute = (rel: string): string => {
+        if (!rel.endsWith('.css')) return `_client/${rel}`
+        const stem = rel.slice(0, -'.css'.length)
+        return Object.hasOwn(jsEntries, stem) ? `_client/${stem}.bundle.css` : `_client/${rel}`
+      }
       if (result.metafile) {
         this.#recordMetafileInputs(result.metafile.inputs, reads)
         for (const [outputPath, meta] of Object.entries(result.metafile.outputs)) {
           if (!meta.cssBundle) continue
           const jsRel = path.relative(virtualOutdir, path.resolve(this.#tree.root, outputPath)).split(path.sep).join('/')
           const cssRel = path.relative(virtualOutdir, path.resolve(this.#tree.root, meta.cssBundle)).split(path.sep).join('/')
-          companionStylesheets[`_client/${jsRel}`] = [`_client/${cssRel}`]
+          companionStylesheets[`_client/${jsRel}`] = [companionRoute(cssRel)]
         }
       }
       for (const file of result.outputFiles ?? []) {
         const rel = path.relative(virtualOutdir, file.path).split(path.sep).join('/')
-        const assetRoute = `_client/${rel}`
+        const assetRoute = companionRoute(rel)
         assets[assetRoute] = { route: assetRoute, type: contentTypeFor(assetRoute), body: Buffer.from(file.contents) }
       }
     }

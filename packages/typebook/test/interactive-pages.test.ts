@@ -213,7 +213,7 @@ test('pages[] supports custom HTML and Markdown pages, relocates API home to /ap
   assert.match(landing!.html, /src="_media\/site\/badge\.svg"/)
   assert.match(landing!.html, /<script type="module" src="_client\/site\/hero\.js"><\/script>/)
   assert.match(landing!.html, /<link rel="stylesheet" href="_client\/site\/landing\.css">/)
-  assert.match(landing!.html, /<link rel="stylesheet" href="_client\/site\/hero\.css">/, 'auto-injects companion CSS emitted from TS import')
+  assert.match(landing!.html, /<link rel="stylesheet" href="_client\/site\/hero\.bundle\.css">/, 'auto-injects companion CSS emitted from TS import')
   // Default nav points API section at api/index.html.
   assert.match(landing!.html, /data-doc-section="api" href="api\/index\.html"/)
 
@@ -247,7 +247,7 @@ test('pages[] supports custom HTML and Markdown pages, relocates API home to /ap
   assert.equal(iconAsset.type, 'image/svg+xml')
   assert.match(Buffer.from(iconAsset.body).toString('utf8'), /<rect width="8" height="8"/)
 
-  const companionCss = await reader.staticAnswer('_client/site/hero.css')
+  const companionCss = await reader.staticAnswer('_client/site/hero.bundle.css')
   assert.ok(companionCss && companionCss.status === 200 && 'body' in companionCss)
   assert.equal(companionCss.type, 'text/css; charset=utf-8')
   assert.match(Buffer.from(companionCss.body).toString('utf8'), /\.landing-stage\s*\{\s*display:\s*grid;/)
@@ -303,7 +303,7 @@ test('pages[] supports custom HTML and Markdown pages, relocates API home to /ap
   assert.equal(existsSync(path.join(out, 'api/index.html')), true)
   assert.equal(existsSync(path.join(out, 'playground/index.html')), true)
   assert.equal(existsSync(path.join(out, '_client/site/hero.js')), true)
-  assert.equal(existsSync(path.join(out, '_client/site/hero.css')), true)
+  assert.equal(existsSync(path.join(out, '_client/site/hero.bundle.css')), true)
   assert.equal(existsSync(path.join(out, '_client/site/landing.css')), true)
   assert.equal(existsSync(path.join(out, '_client/site/playground.js')), true)
   assert.equal(existsSync(path.join(out, `_client/${assetMatch[1]}`)), true)
@@ -328,7 +328,7 @@ test('pages[] supports custom HTML and Markdown pages, relocates API home to /ap
   const vercelReport = await writeVercelOutput({ site: out, out: vercelOut, staticOnly: true })
   assert.ok(vercelReport.staticFiles > 0)
   assert.equal(existsSync(path.join(vercelOut, 'static/_client/site/hero.js')), true)
-  assert.equal(existsSync(path.join(vercelOut, 'static/_client/site/hero.css')), true)
+  assert.equal(existsSync(path.join(vercelOut, 'static/_client/site/hero.bundle.css')), true)
   assert.equal(existsSync(path.join(vercelOut, 'static/api/index.html')), true)
 })
 
@@ -475,7 +475,7 @@ test('client bundler resolves ?inline CSS @imports, preserves root URLs, and tra
   assert.match(builtJs, /--ink:\s*#ededed/)
   assert.match(builtJs, /@layer tokens,base/)
   assert.match(builtJs, /url\(\/geist\.woff2\)|url\(['"]\/geist\.woff2['"]\)/)
-  assert.equal(existsSync(path.join(out, '_client/site/app.css')), false, '?inline does not emit a document-level companion CSS file')
+  assert.equal(existsSync(path.join(out, '_client/site/app.bundle.css')), false, '?inline does not emit a document-level companion CSS file')
 
   const manifest = await readBuildManifest(out)
   assert.ok(manifest.sources.clientFiles && Object.hasOwn(manifest.sources.clientFiles, 'site/tokens.css'))
@@ -671,4 +671,66 @@ test('sourcesSinceBuild skips client-only files when includeClientFiles is false
     [],
     'query.func startup check passes when client-only inputs are omitted from the function package',
   )
+})
+
+test('coexisting app.ts (importing CSS) and app.css preserve both standalone and companion CSS in dev, build, and splitting', async (t) => {
+  const repo = createRepo('typebook-companion-collision-')
+  t.after(() => repo.cleanup())
+
+  repo.write('package.json', JSON.stringify({ name: 'collision-fixture', type: 'module' }))
+  repo.write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, noEmit: true, types: [] }, include: ['src'] }))
+  repo.write('src/index.ts', 'export const ok = true\n')
+  repo.write('README.md', '# Collision\n')
+  repo.write('site/app.html', '<div class="app widget"></div>')
+  repo.write('site/app.css', '.app { color: rgb(1, 2, 3); }\n')
+  repo.write('site/widget.css', '.widget { background: rgb(4, 5, 6); }\n')
+  repo.write('site/app.ts', 'import "./widget.css"\nconsole.log("app-with-widget-css")\n')
+  repo.write('documentation/typebook.json', JSON.stringify({
+    name: 'Collision',
+    pages: [
+      { route: '/', source: 'site/app.html', title: 'App', scripts: ['site/app.ts'], stylesheets: ['site/app.css'] },
+    ],
+  }))
+  repo.write('documentation/typedoc.json', JSON.stringify({
+    tsconfig: '../tsconfig.json',
+    readme: '../README.md',
+    entryPoints: ['../src/index.ts'],
+  }))
+
+  // Dev server serves both standalone `_client/site/app.css` and companion `_client/site/app.bundle.css`.
+  const started = await startDevelopmentReader({ root: repo.root, port: 0, host: '127.0.0.1' })
+  t.after(() => started.close())
+  const address = started.server.address()
+  assert.ok(address && typeof address === 'object')
+  const base = `http://127.0.0.1:${address.port}`
+
+  const docHtml = await (await fetch(`${base}/index.html`)).text()
+  assert.match(docHtml, /<link rel="stylesheet" href="_client\/site\/app\.css">/)
+  assert.match(docHtml, /<link rel="stylesheet" href="_client\/site\/app\.bundle\.css">/)
+
+  const standaloneDev = await (await fetch(`${base}/_client/site/app.css`)).text()
+  const companionDev = await (await fetch(`${base}/_client/site/app.bundle.css`)).text()
+  assert.match(standaloneDev, /rgb\(1,\s*2,\s*3\)/)
+  assert.match(companionDev, /rgb\(4,\s*5,\s*6\)/)
+
+  // Non-splitting build preserves both files without clobbering.
+  const outBase = mkdtempSync(path.join(tmpdir(), 'typebook-collision-out-'))
+  t.after(() => rmSync(outBase, { recursive: true, force: true }))
+  const outSingle = path.join(outBase, 'single')
+  await buildSite({ root: repo.root, out: outSingle })
+  assert.match(readFileSync(path.join(outSingle, '_client/site/app.css'), 'utf8'), /\.app\{color:#010203\}/)
+  assert.match(readFileSync(path.join(outSingle, '_client/site/app.bundle.css'), 'utf8'), /\.widget\{background:#040506\}/)
+
+  // Splitting build also preserves both files without clobbering.
+  repo.write('documentation/typebook.json', JSON.stringify({
+    name: 'Collision',
+    client: { splitting: true },
+    pages: [
+      { route: '/', source: 'site/app.html', title: 'App', scripts: ['site/app.ts'], stylesheets: ['site/app.css'] },
+    ],
+  }))
+  const outSplit = path.join(outBase, 'split')
+  await buildSite({ root: repo.root, out: outSplit })
+  assert.match(readFileSync(path.join(outSplit, '_client/site/app.css'), 'utf8'), /\.app\{color:#010203\}/)
+  assert.match(readFileSync(path.join(outSplit, '_client/site/app.bundle.css'), 'utf8'), /\.widget\{background:#040506\}/)
 })
