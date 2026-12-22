@@ -51,7 +51,7 @@ Options:
 Requirements for Vercel hosting:
 
 - **Build on the host's platform:** A deployable output requires Linux x64 (`@typescript/typescript-linux-x64`).
-- **Install with `node-linker=hoisted`:** Root `node_modules` must contain real directories rather than symlinks (`node-linker=hoisted` in `.npmrc` or `--config.node-linker=hoisted`).
+- **Package links preserved:** Both pnpm's default isolated layout (`node_modules/.pnpm/`) and hoisted layouts work; `vercel-output` packages only the resolved declarations and relative package links your project imports.
 - **Live updates:** Source edits have no meaning in production, so `_reader/events` returns 404 without retrying.
 
 ## What a consumer provides
