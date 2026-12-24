@@ -1,6 +1,6 @@
 {
   "name": "typebook-docs",
-  "version": "0.1.0-alpha.9",
+  "version": "0.1.0-alpha.10",
   "license": "Apache-2.0",
   "description": "A documentation reader for TypeScript projects: API, guides, Getting started and Files, with types that unfold in place.",
   "keywords": [
@@ -57,7 +57,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "@design-axioms/layout": "0.1.0-alpha.20",
+    "@design-axioms/layout": "0.1.0-alpha.21",
     "@playwright/test": "1.64.0",
     "@typebook/declaration-selection": "workspace:*",
     "@typebook/json": "workspace:*",
