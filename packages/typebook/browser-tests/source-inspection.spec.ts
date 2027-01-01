@@ -176,7 +176,7 @@ test('the return-type name unfolds Parcel and Address and reuses loaded levels',
   expect(requests.every((req) => req.at === receiptOn55.at)).toBe(true)
 })
 
-test('a long signature scrolls beside Close on a phone', async ({ page, sourceOrigin }) => {
+test('a long signature wraps cleanly beside Close on a phone', async ({ page, sourceOrigin }) => {
   await page.setViewportSize(phone)
   await page.goto(`${sourceOrigin}files/src/index.ts.html`)
   const selected = tokenOnLine(page, trace2)
@@ -184,20 +184,38 @@ test('a long signature scrolls beside Close on a phone', async ({ page, sourceOr
   await showFullType(page).click()
 
   const signature = inline(page).locator('.signature')
+  const pre = signature.locator('pre.highlighted')
   const close = closeButton(page)
   await close.scrollIntoViewIfNeeded()
+  await expect.poll(() => pre.locator('[data-axm-inline="group"][data-axm-inline-state="break"]').count()).toBeGreaterThan(0)
+  await expect.poll(() => pre.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+
   const button = (await close.boundingBox())!
-  const line = await signature.evaluate((element) => {
-    element.scrollLeft = element.scrollWidth
-    const text = document.createRange()
-    text.selectNodeContents(element.querySelector('code')!)
-    const bounds = text.getBoundingClientRect()
-    return { scrolled: element.scrollLeft, end: bounds.right, middle: bounds.top + bounds.height / 2 }
+  const metrics = await signature.evaluate((element) => {
+    const code = element.querySelector('code')!
+    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    const rects: DOMRect[] = []
+    while (walker.nextNode()) {
+      if (!walker.currentNode.nodeValue?.trim()) continue
+      range.selectNodeContents(walker.currentNode)
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0) rects.push(rect)
+      }
+    }
+    const first = rects[0]!
+    return {
+      scrolled: element.scrollWidth - element.clientWidth,
+      maxRight: Math.max(...rects.map((rect) => rect.right)),
+      firstMiddle: first.top + first.height / 2,
+      visualLines: new Set(rects.map((rect) => Math.round(rect.top))).size,
+    }
   })
-  expect(line.scrolled).toBeGreaterThan(0)
-  expect(line.middle).toBeGreaterThan(button.y)
-  expect(line.middle).toBeLessThan(button.y + button.height)
-  expect(line.end).toBeLessThanOrEqual(button.x)
+  expect(metrics.scrolled).toBeLessThanOrEqual(1)
+  expect(metrics.visualLines).toBeGreaterThan(1)
+  expect(metrics.firstMiddle).toBeGreaterThan(button.y)
+  expect(metrics.firstMiddle).toBeLessThan(button.y + button.height)
+  expect(metrics.maxRight).toBeLessThanOrEqual(button.x)
 
   await close.click()
   await expect(selected).toBeFocused()

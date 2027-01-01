@@ -120,6 +120,27 @@ export class CodeHighlighterBase {
     return result
   }
 
+  /** Per-character styles for a fragment highlighted in context, copying colors from matching authored spans. */
+  fragmentStyles(
+    code: string,
+    language: string,
+    origins: readonly { readonly start: number; readonly end: number; readonly offset: number; readonly context: HighlightContext }[],
+  ): Styles | undefined {
+    const lang = CodeHighlighterBase.language(language)
+    if (!lang || !this.#loaded.has(lang)) return undefined
+    this.work.highlighted++
+    const styles = [...this.#stylesOf(code, lang)]
+    for (const origin of origins) {
+      const contextLang = CodeHighlighterBase.language(origin.context.language)
+      const length = origin.end - origin.start
+      if (!contextLang || !this.#loaded.has(contextLang)) continue
+      if (origin.context.text.slice(origin.offset, origin.offset + length) !== code.slice(origin.start, origin.end)) continue
+      const context = this.#stylesOf(origin.context.text, contextLang)
+      for (let index = 0; index < length; index++) styles[origin.start + index] = context[origin.offset + index] ?? ''
+    }
+    return styles
+  }
+
   /**
    * A fragment highlighted in context. Characters copied from an authored file
    * take the color they have there, so an excerpt such as `skillsDirectory?: string`
@@ -133,19 +154,7 @@ export class CodeHighlighterBase {
     links: readonly TextLink[],
     origins: readonly { readonly start: number; readonly end: number; readonly offset: number; readonly context: HighlightContext }[],
   ): string {
-    const lang = CodeHighlighterBase.language(language)
-    if (!lang || !this.#loaded.has(lang)) return render(code, undefined, links).join('\n')
-    this.work.highlighted++
-    const styles = [...this.#stylesOf(code, lang)]
-    for (const origin of origins) {
-      const contextLang = CodeHighlighterBase.language(origin.context.language)
-      const length = origin.end - origin.start
-      if (!contextLang || !this.#loaded.has(contextLang)) continue
-      if (origin.context.text.slice(origin.offset, origin.offset + length) !== code.slice(origin.start, origin.end)) continue
-      const context = this.#stylesOf(origin.context.text, contextLang)
-      for (let index = 0; index < length; index++) styles[origin.start + index] = context[origin.offset + index] ?? ''
-    }
-    return render(code, styles, links).join('\n')
+    return render(code, this.fragmentStyles(code, language, origins), links).join('\n')
   }
 
   #stylesOf(code: string, lang: string): Styles {

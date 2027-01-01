@@ -1,5 +1,5 @@
 import { escapeHtml } from '../html.ts'
-import { renderSlice, type CodeHighlighter } from '../highlight.ts'
+import { renderSlice, type CodeHighlighterBase } from '../highlight-core.ts'
 import { sourceLines } from '../source-lines.ts'
 import { indentColumns, renderLineDoc, type DocMark, type LineDoc } from './doc.ts'
 import { buildTsLineDocs } from './ts-groups.ts'
@@ -7,7 +7,9 @@ import { buildTsLineDocs } from './ts-groups.ts'
 export interface RenderCodeLinesOptions {
   readonly code: string
   readonly language: string | undefined
-  readonly highlighter: CodeHighlighter
+  readonly highlighter: CodeHighlighterBase
+  /** Optional precomputed per-character styles (e.g. contextual member highlighting). */
+  readonly styles?: readonly string[] | undefined
   readonly marks: readonly DocMark[]
   readonly syntactic: boolean
   readonly wrapLines: boolean
@@ -15,16 +17,16 @@ export interface RenderCodeLinesOptions {
 }
 
 /**
- * Renders code lines for guide `.code-block` panels:
+ * Renders code lines for guide `.code-block` panels and type-inspector signatures:
  * - Layer 1 (universal 0-JS hanging-indent): wraps each line in `.wl-l` with
- *   `--leading` / `--continuation` columns and `.wl-indent` leading whitespace.
+ *   `--wl-lead` / `--wl-cont` columns and `.wl-indent` leading whitespace.
  * - Layer 2 (build-time Wadler-Lindig for TS/JS): emits `[data-axm-inline="group"]`
  *   and `[data-axm-inline="break"]` inline-Switcher slots while keeping Shiki, `twoslash`, callouts,
  *   highlights, and canonical Copy 100% intact.
  */
 export function renderReflowLines(options: RenderCodeLinesOptions): readonly string[] {
   const { code, language, highlighter, marks, syntactic, wrapLines, emphasized } = options
-  const styles = highlighter.stylesOf(code, language)
+  const styles = options.styles ?? highlighter.stylesOf(code, language)
   const sorted = [...marks].sort((a, b) => a.start - b.start)
   const rawLines = sourceLines(code)
   const docs = syntactic ? buildTsLineDocs(code) : undefined

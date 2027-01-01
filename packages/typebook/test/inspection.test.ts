@@ -4,6 +4,8 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { before, test } from 'node:test'
+import { renderReflowLines } from '../src/code-reflow/render.ts'
+import { normalizeCompilerDisplay } from '../src/display-text.ts'
 import { CodeHighlighter } from '../src/highlight.ts'
 import type { HoverBudget } from '../src/hover-budget.ts'
 import { hasElisions, hoverSignature, memberStart, nameInspection, parseHover, projectRelativePaths, type NameDisplay } from '../src/inspection.ts'
@@ -413,7 +415,8 @@ async function inspected(name: string, display: string, highlighter = colored) {
 }
 
 /** A display read by itself, which is how every display was highlighted before members were given their context. */
-const asWritten = (text: string) => `<pre class="highlighted"><code>${colored.html(text, 'typescript')}</code></pre>`
+const asWritten = (text: string) =>
+  `<pre class="highlighted"><code>${renderReflowLines({ code: text, language: 'typescript', highlighter: colored, marks: [], syntactic: true, wrapLines: true }).join('\n')}</code></pre>`
 
 test('formatting the displayed and copied signature preserves whitespace inside a template literal type', async () => {
   const literal = '`first ${T};\n    second`'
@@ -575,4 +578,33 @@ test('the Messages specimen, as the compiler answers it: inspecting profile on l
     await site.close()
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('adaptive compiler formatting collapses single-member wrappers while preserving multi-member schemas and emitting LineDoc groups', async () => {
+  const outputView = await inspected('output', recorded('output', 0))
+  assert.equal(outputView.text, 'type output<T> = T extends { _zod: { output: any } } ? T["_zod"]["output"] : unknown')
+  assert.equal(shown(outputView.html).text, outputView.text)
+  assert.match(outputView.html, /data-axm-inline="group"/)
+  assert.match(outputView.html, /data-axm-inline="break"/)
+
+  const configView = await inspected('conversationConfiguration', recorded('conversationConfiguration', 0))
+  assert.equal(shown(configView.html).text, configView.text)
+  assert.match(configView.text, /z\.ZodObject<\{ text: z\.ZodString \}, z\.core\.\$strip>/, 'single-member branch collapses inline')
+  assert.match(configView.text, /toolName: z\.ZodString\n\s+input: z\.ZodRecord<z\.ZodString, z\.ZodUnknown>/, 'multi-member branch stays vertical')
+  assert.match(configView.html, /data-axm-inline="group"><span style="[^"]*">&lt;<\/span>.*?ZodString.*?ZodUnknown/, 'generic type arguments form a Wadler-Lindig group')
+
+  // Edge cases in normalizeCompilerDisplay: empty blocks, line comments, block comments, strings, templates, truncated hovers
+  assert.equal(normalizeCompilerDisplay('type Empty = {\n\n}'), 'type Empty = {}')
+  assert.equal(normalizeCompilerDisplay('{\n  x: number // note\n}'), '{\n  x: number // note\n}')
+  assert.equal(normalizeCompilerDisplay('type C = {\n  /* { */ x: string /* } */\n}'), 'type C = { /* { */ x: string /* } */ }')
+  assert.equal(normalizeCompilerDisplay('type S = {\n  quote: "a\\"}"\n}'), 'type S = { quote: "a\\"}" }')
+  assert.equal(
+    normalizeCompilerDisplay('type Tpl = {\n  k: `${{ a: string }}`\n}'),
+    'type Tpl = { k: `${{ a: string }}` }',
+  )
+  assert.equal(
+    normalizeCompilerDisplay('type MultiTpl = {\n  banner: `line1\n    line2`\n}'),
+    'type MultiTpl = {\n  banner: `line1\n    line2`\n}',
+  )
+  assert.equal(normalizeCompilerDisplay('const big: {\n  a: string\n  ... 40 more ...'), 'const big: {\n  a: string\n  ... 40 more ...')
 })

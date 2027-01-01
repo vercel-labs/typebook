@@ -435,7 +435,7 @@ test('a checked example that alone imports a linked package holds the link its i
   await reader.site.inspection()
   assert.deepEqual(await heldLinks(reader.site), {}, "the consumer's own program reads through no link")
   const inspection = await reader.site.inspectName('documentation/guide.md#example-0', example.indexOf('Detail'), 2)
-  assert.equal(inspection?.views.at(-1)?.text, 'interface Detail {\n  shape: {\n    major: 1\n  }\n}')
+  assert.equal(inspection?.views.at(-1)?.text, 'interface Detail { shape: { major: 1 } }')
   assert.equal(inspection?.definition, 'files/packages/detail/types.ts.html#L2')
   assert.deepEqual(await heldLinks(reader.site), { [linked]: 'packages/detail' }, "the example's program resolves through the link, though no file of the example's is in the sources")
 })
