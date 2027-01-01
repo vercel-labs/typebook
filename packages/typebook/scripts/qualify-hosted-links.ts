@@ -397,7 +397,7 @@ export function qualifyLinkedProjects({
     assert.deepEqual({ http: unfold.status, status: unfold.answer.status }, { http: 200, status: 'current' }, JSON.stringify(unfold.answer))
     assert.equal(unfold.answer.views?.at(-1)?.text, unfolded)
     assert.deepEqual({ http: declared.status, status: declared.answer.status }, { http: 200, status: 'current' })
-    assert.equal(declared.answer.view?.text, 'interface Detail {\n  shape: {\n    major: 2\n  }\n}')
+    assert.equal(declared.answer.view?.text, 'interface Detail { shape: { major: 2 } }')
     assert.equal(declared.answer.definition, 'files/packages/detail/types.ts.html#L2')
   }
   const questions = [expansion(demand, 'index.Result', 2), inspection(demand, 'Detail', 2)]
@@ -461,7 +461,7 @@ export function qualifyLinkedProjects({
     assert.ok(unfold && declared)
     assert.deepEqual([unfold.status, unfold.answer.status], [409, 'superseded'], 'the page is refused: the copy is another program')
     assert.deepEqual([declared.status, declared.answer.status], [200, 'current'])
-    assert.equal(declared.answer.view?.text, 'interface Detail {\n  shape: {\n    major: 1\n  }\n}', "and the copy finds the consumer's `shape`")
+    assert.equal(declared.answer.view?.text, 'interface Detail { shape: { major: 1 } }', "and the copy finds the consumer's `shape`")
     assert.equal(declared.answer.definition, undefined)
   })
   // The same copies in a function whose build did record the link: it does not open.
@@ -471,7 +471,7 @@ export function qualifyLinkedProjects({
   control("the linked package's own `shape` left out", () => (rmSync(path.join(project, 'node_modules/shape/index.d.ts')), describe()), (answers) => {
     assert.throws(() => asAuthored(answers), assert.AssertionError)
     assert.notEqual(answers[0]?.answer.views?.at(-1)?.text, unfolded)
-    assert.notEqual(answers[1]?.answer.view?.text, 'interface Detail {\n  shape: {\n    major: 2\n  }\n}')
+    assert.notEqual(answers[1]?.answer.view?.text, 'interface Detail { shape: { major: 2 } }')
   })
   // The link led to the twin, the same bytes: every file's digest is as packaged, and the function does not open.
   const retarget = () => {
@@ -520,7 +520,7 @@ export function qualifyLinkedProjects({
   assert.ok(unfoldPrivate && declaredPrivate && asked)
   assert.deepEqual([unfoldPrivate.status, unfoldPrivate.answer.status], [200, 'current'])
   assert.match(unfoldPrivate.answer.views?.at(-1)?.text ?? '', /detail: \{\n\s+unreleased: true\n/)
-  assert.equal(declaredPrivate.answer.view?.text, 'interface Detail {\n  unreleased: true\n}')
+  assert.equal(declaredPrivate.answer.view?.text, 'interface Detail { unreleased: true }')
   assert.equal(declaredPrivate.answer.definition, undefined, 'no page leads to the private source, and none to the published package of its name')
   assert.deepEqual(asked, { status: 404, answer: { status: 'missing' } }, 'and it is not offered for inspection')
 
