@@ -47,14 +47,14 @@ test.use({
   },
 })
 
-test('guide JSON fences upgrade <typebook-json>, toggle Rendered/Source, and keep JSONC on code blocks', async ({ page, project }) => {
+test('guide JSON fences upgrade <axm-json>, toggle Rendered/Source, and keep JSONC on code blocks', async ({ page, project }) => {
   const pageErrors: Error[] = []
   page.on('pageerror', (error) => { pageErrors.push(error) })
 
   await page.goto(`${project.origin}getting-started/index.html`)
 
   const block = page.locator('[data-json-block]').first()
-  const viewer = block.locator('typebook-json')
+  const viewer = block.locator('axm-json')
   const renderedBtn = block.getByRole('button', { name: 'Rendered', exact: true })
   const sourceBtn = block.getByRole('button', { name: 'Source', exact: true })
 
@@ -64,13 +64,13 @@ test('guide JSON fences upgrade <typebook-json>, toggle Rendered/Source, and kee
   await expect(viewer).toBeVisible()
   await expect(viewer.locator('.json-properties')).toContainText('typebook-demo')
 
-  // Both a standalone JSON block and a prose diff (which also renders `<typebook-json>`)
+  // Both a standalone JSON block and a prose diff (which also renders `<axm-json>`)
   // load cleanly on the same page without duplicate custom-element registration errors.
   const diffFigure = page.locator('[data-prose-diff]').first()
-  const prose = diffFigure.locator('typebook-prose')
+  const prose = diffFigure.locator('axm-prose')
   await expect(prose).toBeVisible()
   await expect(prose.locator('ins')).toContainText('updated')
-  await expect(prose.locator('typebook-json .json-properties')).toContainText('3')
+  await expect(prose.locator('axm-json .json-properties')).toContainText('3')
   expect(pageErrors).toEqual([])
 
   // Switch to Source view and confirm Shiki-highlighted source is shown.
@@ -93,12 +93,12 @@ test('guide JSON fences upgrade <typebook-json>, toggle Rendered/Source, and kee
   await expect(page.locator('.prose > .code-block pre')).toContainText('JSONC with a comment')
 })
 
-test('JSON files in Files open Rendered via <typebook-json>, toggle to Source, and honor #L deep links', async ({ page, project }) => {
+test('JSON files in Files open Rendered via <axm-json>, toggle to Source, and honor #L deep links', async ({ page, project }) => {
   await page.goto(`${project.origin}files/data/config.json.html`)
 
   const rendered = page.locator('#file-rendered')
   const source = page.locator('#file-source')
-  const viewer = rendered.locator('typebook-json')
+  const viewer = rendered.locator('axm-json')
   const renderedBtn = page.locator('.markdown-views').getByRole('button', { name: 'Rendered', exact: true })
   const sourceBtn = page.locator('.markdown-views').getByRole('button', { name: 'Source', exact: true })
 

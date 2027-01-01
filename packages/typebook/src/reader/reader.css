@@ -1613,9 +1613,14 @@ axiomatic-layout > .file-heading {
   color: var(--color-text);
   box-shadow: 0 1px 3px #0002;
 }
+axm-prose,
+axm-json,
 typebook-prose,
 typebook-json {
   font: inherit;
+  --axm-surface-secondary: var(--color-background-secondary);
+  --axm-font-sans: var(--code-ui-sans);
+  --axm-font-mono: var(--code-ui-mono);
   --typebook-evidence-scheme: var(--code-ui-scheme);
   --typebook-evidence-fg: var(--color-text);
   --typebook-evidence-muted: var(--color-text-aside);
@@ -1625,7 +1630,7 @@ typebook-json {
   --typebook-evidence-font: var(--code-ui-sans);
   --typebook-evidence-mono: var(--code-ui-mono);
 }
-.prose-diff typebook-prose {
+.prose-diff :is(axm-prose, typebook-prose) {
   padding: 18px;
 }
 .json-block {
@@ -1680,7 +1685,7 @@ typebook-json {
 .diff-source-line[data-change='added'] { background: light-dark(#edf5ee, #183524); color: light-dark(#205c30, #a5e3b4); }
 .diff-source-line[data-change='removed'] { background: light-dark(#fbeeee, #402326); color: light-dark(#942b32, #f4b4b8); }
 .diff-original pre,
-.prose-diff > typebook-prose > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose-diff > :is(axm-prose, typebook-prose) > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .segmented button:focus-visible,
 .diff-original summary:focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
 .expandable-image {

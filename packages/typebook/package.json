@@ -49,6 +49,7 @@
   },
   "dependencies": {
     "@design-axioms/color": "0.1.0-beta.0",
+    "@design-axioms/instruments": "0.1.0-beta.0",
     "esbuild": "0.25.12",
     "markdown-it": "14.3.2",
     "parse5": "7.3.0",
