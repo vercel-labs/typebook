@@ -2,7 +2,7 @@ import type MarkdownIt from 'markdown-it'
 import type StateBlock from 'markdown-it/lib/rules_block/state_block.mjs'
 import { escapeHtml } from '../html.ts'
 import { actionIcon } from '../icons.ts'
-import { sequenceChanges } from '@typebook/prose/changes'
+import { sequenceChanges } from '@design-axioms/instruments/prose/changes'
 import { rejectCaptionCallouts } from './code-callouts.ts'
 
 /** Authored documentation components; their content stays ordinary Markdown. */
@@ -149,7 +149,7 @@ export function proseDiff({ before, after }: ProseEdit): string {
   return `<figure class="prose-diff" data-prose-diff data-diff-mode="changes" data-before="${escapeHtml(JSON.stringify(before))}" data-after="${escapeHtml(JSON.stringify(after))}">` +
     '<div class="diff-controls"><span class="segmented" role="group" aria-label="Version shown">' +
     modes.map(([mode, label]) => `<button type="button" data-diff-mode="${mode}" aria-pressed="${mode === 'changes'}">${label}</button>`).join('') +
-    `</span></div><typebook-prose><pre>${escapeHtml(after)}</pre></typebook-prose>` +
+    `</span></div><axm-prose><pre>${escapeHtml(after)}</pre></axm-prose>` +
     `<details class="diff-original"><summary>${actionIcon('chevron-right')}${modes.map(([mode]) => `<span data-source-mode="${mode}">${source[mode]}</span>`).join('')}</summary>` +
     `<pre class="diff-source" data-source-mode="changes" aria-label="${source.changes}">${sequenceChanges(lines(before), lines(after), (line) => line).map(({ kind, value }) => `<span class="diff-source-line" data-change="${kind}"><span class="diff-source-sign" aria-hidden="true">${kind === 'added' ? '+' : kind === 'removed' ? '−' : ' '}</span>${escapeHtml(value)}</span>`).join('')}</pre>` +
     `<pre data-source-mode="before" aria-label="${source.before}">${escapeHtml(before)}</pre><pre data-source-mode="after" aria-label="${source.after}">${escapeHtml(after)}</pre></details></figure>\n`

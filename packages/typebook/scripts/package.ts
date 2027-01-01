@@ -26,7 +26,6 @@ const command = await build({
   packages: 'external',
   alias: {
     '@typebook/declaration-selection': path.resolve(root, '../declaration-selection/src/index.ts'),
-    '@typebook/prose/changes': path.resolve(root, '../prose/src/changes.ts'),
   },
   banner: { js: '#!/usr/bin/env node' },
   absWorkingDir: root,
@@ -85,6 +84,7 @@ const layout = packageDir('@design-axioms/layout')
 await copyFile(path.join(layout, 'LICENSE-MIT'), path.join(licenses, 'axiomatic-layout-MIT.txt'))
 await copyFile(path.join(layout, 'LICENSE-APACHE'), path.join(licenses, 'axiomatic-layout-APACHE.txt'))
 
+await copyFirstLicense(packageDir('@design-axioms/instruments'), path.join(licenses, 'axiomatic-instruments.txt'))
 await copyFirstLicense(packageDir('lit'), path.join(licenses, 'lit.txt'))
 await copyFirstLicense(packageDir('minisearch'), path.join(licenses, 'minisearch.txt'))
 await copyFirstLicense(packageDir('fuzzysort'), path.join(licenses, 'fuzzysort.txt'))

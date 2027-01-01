@@ -806,7 +806,7 @@ export function renderMarkdownFilePage(file: string, rendered: string, lines: re
 }
 
 /**
- * A valid JSON file in Files: rendered interactively via `<typebook-json>`,
+ * A valid JSON file in Files: rendered interactively via `<axm-json>`,
  * with its syntax-highlighted source a toggle away. A source line's address
  * (`#L12`) opens the source (reader/page-controls.ts).
  */
@@ -814,7 +814,7 @@ export function renderJsonFilePage(file: string, text: string, lines: readonly s
   const label = file.slice(file.lastIndexOf('/') + 1)
   return html`${fileTitle(sourceLabel(file), place)}
 <div class="markdown-views" role="group" aria-label="File view"><button type="button" data-markdown-view="rendered" aria-pressed="true" aria-controls="file-rendered">Rendered</button><button type="button" data-markdown-view="source" aria-pressed="false" aria-controls="file-source">Source</button></div>
-<div class="file-rendered json-file-rendered" id="file-rendered" data-json-view data-json="${text.trim()}" data-json-label="${label}" data-json-identity="file:${file}"><typebook-json><pre class="json-fallback">${text}</pre></typebook-json></div>
+<div class="file-rendered json-file-rendered" id="file-rendered" data-json-view data-json="${text.trim()}" data-json-label="${label}" data-json-identity="file:${file}"><axm-json><pre class="json-fallback">${text}</pre></axm-json></div>
 <div class="file-source" id="file-source" hidden>${sourceListing(file, lines, false)}</div><noscript><style>#file-rendered{display:none}#file-source[hidden]{display:block}</style></noscript>`
 }
 

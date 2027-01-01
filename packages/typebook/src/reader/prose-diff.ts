@@ -3,11 +3,11 @@ interface ProseReader extends HTMLElement {
   previous: string | null
 }
 
-/** Lazy-load `@typebook/prose` for authored prose diffs and bare `<typebook-prose>` elements. */
+/** Lazy-load `@design-axioms/instruments/prose` (and legacy `<typebook-prose>`) for authored prose diffs and bare elements. */
 export function startProseDiffs(): void {
   let loaded: Promise<unknown> | undefined
   const connect = async () => {
-    if (!document.querySelector('[data-prose-diff], typebook-prose')) return
+    if (!document.querySelector('[data-prose-diff], axm-prose, typebook-prose')) return
     loaded ??= import(new URL('./prose-diff.js', import.meta.url).href)
     try {
       await loaded
@@ -29,8 +29,8 @@ export function startProseDiffs(): void {
 }
 
 function apply(figure: HTMLElement): void {
-  const reader = figure.querySelector<ProseReader>('typebook-prose')
-  if (!reader || !customElements.get('typebook-prose')) return
+  const reader = figure.querySelector<ProseReader>('axm-prose, typebook-prose')
+  if (!reader || !customElements.get(reader.tagName.toLowerCase())) return
   const before = JSON.parse(figure.dataset['before']!) as string
   const after = JSON.parse(figure.dataset['after']!) as string
   const mode = figure.dataset['diffMode'] ?? 'changes'

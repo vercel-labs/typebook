@@ -20,11 +20,11 @@ test.use({
   },
 })
 
-test('prose diffs render Changes, Before, and After via <typebook-prose> without external formatters', async ({ page, project }) => {
+test('prose diffs render Changes, Before, and After via <axm-prose> without external formatters', async ({ page, project }) => {
   await page.goto(`${project.origin}getting-started/index.html`)
 
   const figure = page.locator('[data-prose-diff]').first()
-  const prose = figure.locator('typebook-prose')
+  const prose = figure.locator('axm-prose')
   const beforeBtn = figure.getByRole('button', { name: 'Before', exact: true })
   const changesBtn = figure.getByRole('button', { name: 'Changes', exact: true })
   const afterBtn = figure.getByRole('button', { name: 'After', exact: true })
@@ -33,10 +33,10 @@ test('prose diffs render Changes, Before, and After via <typebook-prose> without
   await expect(changesBtn).toHaveAttribute('aria-pressed', 'true')
   await expect(beforeBtn).toHaveAttribute('aria-pressed', 'false')
 
-  // Changes view shows word-level removed/added revisions and nested <typebook-json>.
+  // Changes view shows word-level removed/added revisions and nested <axm-json>.
   await expect(prose.locator('del')).toContainText('old')
   await expect(prose.locator('ins')).toContainText('updated')
-  await expect(prose.locator('typebook-json')).toBeVisible()
+  await expect(prose.locator('axm-json')).toBeVisible()
 
   await beforeBtn.click()
   await expect(beforeBtn).toHaveAttribute('aria-pressed', 'true')

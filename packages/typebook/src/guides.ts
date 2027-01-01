@@ -156,7 +156,7 @@ export function declarationRequests(source: string): readonly { file: string; se
 
 const MAX_RENDERABLE_JSON_BYTES = 512 * 1024
 
-/** True when `text` is a bounded, strictly valid JSON document suitable for `<typebook-json>`. */
+/** True when `text` is a bounded, strictly valid JSON document suitable for `<axm-json>`. */
 export function isRenderableJson(text: string): boolean {
   const trimmed = text.trim()
   if (!trimmed || trimmed.length > MAX_RENDERABLE_JSON_BYTES) return false
@@ -816,7 +816,7 @@ function codeBlock(environment: Environment, panel: CodePanel): string {
   return codePanel(panel.sharedHeader ? undefined : panel.title ?? languageLabel(language), markup, language === 'md' || language === 'markdown', Boolean(imports))
 }
 
-/** Interactive `<typebook-json>` view for valid JSON guide blocks, with a Rendered / Source toggle and copyable source. */
+/** Interactive `<axm-json>` view for valid JSON guide blocks, with a Rendered / Source toggle and copyable source. */
 function jsonBlock(environment: Environment, code: string, options: { readonly title?: string; readonly identity?: string } = {}): string {
   const key = `json-${fingerprint(options.identity ?? code, 'json')}`
   const occurrence = environment.ids.get(key) ?? 0
@@ -836,7 +836,7 @@ function jsonBlock(environment: Environment, code: string, options: { readonly t
   return (
     `<div class="json-block" data-json-block data-json-mode="rendered" data-json-view data-json="${escapeHtml(code.trim())}" data-json-identity="${escapeHtml(identity)}">` +
     header +
-    `<div class="json-block-rendered" data-json-panel="rendered"><typebook-json><pre class="json-fallback">${escapeHtml(code)}</pre></typebook-json></div>` +
+    `<div class="json-block-rendered" data-json-panel="rendered"><axm-json><pre class="json-fallback">${escapeHtml(code)}</pre></axm-json></div>` +
     `<div class="json-block-source" data-json-panel="source" hidden>${source}</div>` +
     `</div>\n`
   )

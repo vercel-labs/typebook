@@ -90,7 +90,7 @@ test('captions resolve reference links defined before or after their container',
 test('prose diffs preserve exact fenced text and require an explicit ordered pair', () => {
   const source = '::: diff\n```md before\nOriginal.\n::: inside the fenced text\n```\n```md after\nRevised <script>.\n\n```\n:::'
   const rendered = renderMarkdown(source, context).html
-  assert.match(rendered, /typebook-prose/)
+  assert.match(rendered, /axm-prose/)
   assert.match(rendered, /data-before="&quot;Original\.\\n::: inside the fenced text\\n&quot;"/)
   assert.match(rendered, /data-after="&quot;Revised &lt;script&gt;\.\\n\\n&quot;"/)
   assert.match(rendered, /<summary><svg[^>]*>.*?<\/svg><span data-source-mode="before">Markdown before<\/span><span data-source-mode="changes">Markdown diff<\/span><span data-source-mode="after">Markdown after<\/span><\/summary>/)
@@ -501,10 +501,10 @@ test('figure and test-result captions reject callouts with a clear scope diagnos
   assert.throws(() => renderMarkdown(`${legend}\n\n${excerpt}`, ctx), /Code callouts are not supported in screenshot captions/)
 })
 
-test('valid JSON fences and whole-file JSON excerpts render with <typebook-json> and keep JSONC on code blocks', () => {
+test('valid JSON fences and whole-file JSON excerpts render with <axm-json> and keep JSONC on code blocks', () => {
   const valid = renderMarkdown('```json\n{"name": "typebook", "ok": true}\n```\n', context).html
   assert.match(valid, /<div class="json-block"[^>]*data-json-block[^>]*data-json-view/)
-  assert.match(valid, /<typebook-json>/)
+  assert.match(valid, /<axm-json>/)
   assert.match(valid, /data-json-mode="rendered"[^>]*aria-pressed="true"/)
   assert.match(valid, /data-json-panel="source" hidden/)
 

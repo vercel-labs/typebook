@@ -233,7 +233,7 @@ test("Files publishes a repository's text files as the original did: licenses, p
     assert.match(linked.main, new RegExp(`href="${target.replaceAll('.', '\\.')}"`), `the link to ${target} resolves`)
 })
 
-test('valid JSON files in Files render via <typebook-json> with a Source toggle, while JSONC stays plain source', async () => {
+test('valid JSON files in Files render via <axm-json> with a Source toggle, while JSONC stays plain source', async () => {
   write('data/valid.json', '{\n  "name": "sample",\n  "count": 3\n}\n')
   write('data/commented.json', '{\n  // comment\n  "name": "sample"\n}\n')
   const { site } = open()
@@ -241,7 +241,7 @@ test('valid JSON files in Files render via <typebook-json> with a Source toggle,
   const valid = await page(site, 'files/data/valid.json.html')
   assert.match(valid.main, /class="markdown-views"/)
   assert.match(valid.main, /id="file-rendered"[^>]*data-json-view[^>]*data-json-label="valid\.json"/)
-  assert.match(valid.main, /<typebook-json>/)
+  assert.match(valid.main, /<axm-json>/)
   assert.match(valid.main, /<div class="file-source" id="file-source" hidden>[\s\S]*id="L1"/)
 
   const commented = await page(site, 'files/data/commented.json.html')

@@ -410,6 +410,7 @@ export const cascadeLayerOrder = `@layer
   axm.typebook.reset,
   axm.typebook.base,
   axm.typebook.components,
+  axm.instruments,
   axm.site.editorial,
   axm.site.instruments,
   axm.site.page,

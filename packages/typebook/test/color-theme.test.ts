@@ -89,6 +89,7 @@ test('bundled reader.css declares unified @layer order, hoists @property, scopes
     'axm.typebook.reset',
     'axm.typebook.base',
     'axm.typebook.components',
+    'axm.instruments',
     'axm.site.editorial',
     'axm.site.instruments',
     'axm.site.page',

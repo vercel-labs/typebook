@@ -4,11 +4,11 @@ interface JsonReader extends HTMLElement {
   identity: string | null
 }
 
-/** Lazy-load `@typebook/json` for JSON guide blocks, JSON files in Files, and bare `<typebook-json>` elements. */
+/** Lazy-load `@design-axioms/instruments/json` (and legacy `<typebook-json>`) for JSON guide blocks, JSON files in Files, and bare elements. */
 export function startJsonViews(): void {
   let loaded: Promise<unknown> | undefined
   const connect = async () => {
-    if (!document.querySelector('[data-json-view], typebook-json')) return
+    if (!document.querySelector('[data-json-view], axm-json, typebook-json')) return
     loaded ??= import(new URL('./json-view.js', import.meta.url).href)
     try {
       await loaded
@@ -30,8 +30,8 @@ export function startJsonViews(): void {
 }
 
 function applyView(container: HTMLElement): void {
-  const reader = container.querySelector<JsonReader>('typebook-json')
-  if (!reader || !customElements.get('typebook-json')) return
+  const reader = container.querySelector<JsonReader>('axm-json, typebook-json')
+  if (!reader || !customElements.get(reader.tagName.toLowerCase())) return
   const raw = container.dataset['json']
   if (raw === undefined) return
   try {
