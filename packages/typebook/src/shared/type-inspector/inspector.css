@@ -50,10 +50,6 @@
 :host([popover]:not([data-clipped])) {
   max-width: calc(100vw - 24px);
 }
-:host([popover]:not([data-clipped])) .signature :is(pre, code) {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 :host([popover]:not([data-clipped])) :is(.context, .documentation > *) {
   max-inline-size: calc(var(--inspection-columns) * 1ch);
 }
@@ -102,8 +98,36 @@ code {
   overflow-wrap: anywhere;
 }
 .signature :is(pre, code) {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 2;
+}
+.signature pre {
+  position: relative;
+}
+.signature pre > code {
+  display: block;
+}
+.wl-l {
+  display: inline-block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  vertical-align: top;
+}
+/*
+ * Layer-1 hanging indent uses percentage-clamped padding and hides raw `.wl-indent`
+ * spaces. Apply it only in inline mode where the host has a definite width: inside
+ * a `width: max-content` popover, `min(..., 50%)` resolves to 0 during intrinsic
+ * sizing and starves indented lines by `indent` columns on wide screens.
+ */
+:host([data-mode='inline']) :where(.wl-l:not(:has([data-axm-inline='group'][data-axm-inline-state='break']))) {
+  --wrap-indent: min(var(--wl-cont, 0ch), 50%);
+  padding-inline-start: var(--wrap-indent);
+  text-indent: calc(min(var(--wl-lead, 0ch), 50%) - var(--wrap-indent));
+}
+:host([data-mode='inline']) :where(.wl-l:not(:has([data-axm-inline='group'][data-axm-inline-state='break'])) .wl-indent) {
+  font-size: 0;
   white-space: pre;
-  overflow-wrap: normal;
 }
 span {
   color: light-dark(var(--shiki-light), var(--shiki-dark));

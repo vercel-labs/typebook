@@ -172,3 +172,90 @@ test('breaks with differing flat/source whitespace emit data-axm-inline="source"
   const css = assets.get('reader.css')!.body.toString('utf8')
   assert.match(css, /@layer axm\.layout\s*\{\s*@scope \(\.code-block\) to \(\.axm-specimen\)\s*\{[\s\S]*\[data-axm-inline=group\][\s\S]*\[data-axm-inline=source\]/)
 })
+
+test('multi-line signatures with an unmatched opener break at the opener and commas, and preserve canonical Copy', () => {
+  const sig = [
+    'function describe<Kind extends string>(author: Author, kind: Kind, options: {',
+    '  includeTimestamps: boolean',
+    '  separator: string',
+    '}): Output<{ _zod: { output: string } }>',
+  ].join('\n')
+  const lineMarkup = renderReflowLines({
+    code: sig,
+    language: 'ts',
+    highlighter,
+    marks: [],
+    syntactic: true,
+    wrapLines: true,
+  })
+  assert.equal(copied(lineMarkup.join('\n')), sig)
+  assert.match(
+    lineMarkup[0]!,
+    /<span data-axm-inline="group"><span style="[^"]*">\(<\/span><span data-axm-inline="break" data-axm-indent="2"><\/span>[\s\S]*?,<\/span><span data-axm-inline="break" data-axm-indent="2"><span data-axm-inline="flat"> <\/span><\/span>/,
+    'unmatched `(` groups the parameter list and emits breaks after `(` and `,`',
+  )
+})
+
+test('generic `<...>` matching ignores unspaced comparisons, `>=`, JSX, and value ternaries while handling nested `>>` and unmatched `{`', () => {
+  const cases = [
+    'if (a<b && c>d) {}',
+    'if (a<b && c>=d) {}',
+    'const ok = isValid<Item>(items) && count<limit && total>0',
+    'const x = a<b ? c : d>e ? f : g',
+    'const ok = a<b, next = c',
+    'return<Foo a={1} b={2}>hi</Foo>',
+  ]
+  for (const line of cases) {
+    const html = renderReflowLines({
+      code: line,
+      language: 'ts',
+      highlighter,
+      marks: [],
+      syntactic: true,
+      wrapLines: true,
+    })[0]!
+    assert.equal(copied(html), line, `canonical copy preserved for: ${line}`)
+    assert.doesNotMatch(
+      html,
+      /&lt;<\/span><span data-axm-inline="break"/,
+      `comparison/JSX must not emit a generic opener break: ${line}`,
+    )
+  }
+
+  // `>=` must not be split as an assignment `=`
+  const gteHtml = renderReflowLines({
+    code: 'if (a<b && c>=d) {}',
+    language: 'ts',
+    highlighter,
+    marks: [],
+    syntactic: true,
+    wrapLines: true,
+  })[0]!
+  assert.doesNotMatch(gteHtml, /&gt;=<\/span><span data-axm-inline="break"|=<\/span><span data-axm-inline="break"/)
+
+  // Valid nested generics (`>>` / `>>>`) and conditional type inside generic still group cleanly
+  const nestedGeneric = 'type T = Promise<Record<string, Map<number, boolean>>>'
+  const nestedHtml = renderReflowLines({
+    code: nestedGeneric,
+    language: 'ts',
+    highlighter,
+    marks: [],
+    syntactic: true,
+    wrapLines: true,
+  })[0]!
+  assert.equal(copied(nestedHtml), nestedGeneric)
+  assert.match(nestedHtml, /&lt;<\/span><span data-axm-inline="break"/)
+
+  // Unmatched `{` indents its `,` items by +2 instead of 0
+  const unclosedBrace = 'const x = { a: 1, b: 2,'
+  const unclosedHtml = renderReflowLines({
+    code: unclosedBrace,
+    language: 'ts',
+    highlighter,
+    marks: [],
+    syntactic: true,
+    wrapLines: true,
+  })[0]!
+  assert.equal(copied(unclosedHtml), unclosedBrace)
+  assert.match(unclosedHtml, /\{<\/span><span data-axm-inline="break" data-axm-indent="2"/)
+})

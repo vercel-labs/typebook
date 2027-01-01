@@ -150,7 +150,54 @@ function extractLineGroups(code: string, lineStart: number, tokens: readonly Tok
     if (from > to) return
     const items = splitTopLevel(tokens, matchingClose, from, to, isItemSep)
     if (items.length > 1) {
-      for (const [s, e] of items) parseSegment(s, e)
+      // A line with an unmatched opener before `,`/`;` items (for example
+      // `function f(a: A, b: B, options: {` whose `)` closes on a later line)
+      // groups from that opener so parameters break cleanly at `(` and `,`.
+      let unmatchedOpen = -1
+      const [firstStart, firstEnd] = items[0]!
+      for (let i = firstStart; i < firstEnd; i++) {
+        const close = matchingClose.get(i)
+        if (close !== undefined && close <= firstEnd) {
+          i = close
+          continue
+        }
+        const k = tokens[i]!.kind
+        if (
+          (k === SyntaxKind.OpenParenToken ||
+            k === SyntaxKind.OpenBracketToken ||
+            k === SyntaxKind.OpenBraceToken) &&
+          !matchingClose.has(i)
+        ) {
+          unmatchedOpen = i
+        }
+      }
+      const breaks: RawBreak[] = []
+      const indentOffset = unmatchedOpen >= 0 ? 2 : 0
+      if (unmatchedOpen >= 0) {
+        const openWs = whitespaceAfter(code, tokens[unmatchedOpen]!.end, tokens[unmatchedOpen + 1]!.start)
+        breaks.push({ wsStart: openWs.start, wsEnd: openWs.end, flat: openWs.flat, indentOffset })
+      }
+      for (let idx = 0; idx < items.length - 1; idx++) {
+        const sepTok = findSeparatorToken(tokens, items[idx]![1], items[idx + 1]![0])
+        if (sepTok >= 0) {
+          const ws = whitespaceAfter(code, tokens[sepTok]!.end, tokens[sepTok + 1]!.start)
+          breaks.push({ wsStart: ws.start, wsEnd: ws.end, flat: ws.flat ? ' ' : '', indentOffset })
+        }
+      }
+      if (breaks.length > 0) {
+        groups.push({
+          start: tokens[unmatchedOpen >= 0 ? unmatchedOpen : from]!.start,
+          end: tokens[to]!.end,
+          breaks,
+        })
+      }
+      if (unmatchedOpen >= 0) {
+        if (unmatchedOpen > firstStart) parseSegment(firstStart, unmatchedOpen - 1)
+        parseSegment(unmatchedOpen + 1, firstEnd)
+        for (let idx = 1; idx < items.length; idx++) parseSegment(items[idx]![0], items[idx]![1])
+      } else {
+        for (const [s, e] of items) parseSegment(s, e)
+      }
       return
     }
 
@@ -190,9 +237,14 @@ function extractLineGroups(code: string, lineStart: number, tokens: readonly Tok
       return
     }
 
-    // 3. Assignment `=` (e.g. `const prefix = ...`, `options: { ... } = { ... }`)
+    // 3. Assignment `=` (e.g. `const prefix = ...`, `options: { ... } = { ... }`),
+    // skipping `>=` which TS's scanner emits as adjacent `>` + `=`.
     const eq = findTopLevelToken(tokens, matchingClose, from, to, SyntaxKind.EqualsToken)
-    if (eq > from && eq < to) {
+    if (
+      eq > from &&
+      eq < to &&
+      !(tokens[eq - 1]!.kind === SyntaxKind.GreaterThanToken && tokens[eq - 1]!.end === tokens[eq]!.start)
+    ) {
       const rhsStart = tokens[eq + 1]!.kind
       if (
         rhsStart !== SyntaxKind.OpenBraceToken &&
@@ -355,6 +407,21 @@ function extractLineGroups(code: string, lineStart: number, tokens: readonly Tok
       return
     }
 
+    if (open.kind === SyntaxKind.LessThanToken) {
+      const hasInnerBreakable =
+        items.length > 1 ||
+        Boolean(findTopLevelTernary(tokens, matchingClose, innerFrom, innerTo)) ||
+        findTopLevelTokens(tokens, matchingClose, innerFrom, innerTo, typeBinaryBreakKinds).length > 0 ||
+        findTopLevelColon(tokens, matchingClose, innerFrom, innerTo) >= 0 ||
+        findTopLevelToken(tokens, matchingClose, innerFrom, innerTo, SyntaxKind.EqualsToken) >= 0 ||
+        findTopLevelToken(tokens, matchingClose, innerFrom, innerTo, SyntaxKind.ExtendsKeyword) >= 0
+      if (hasInnerBreakable) {
+        groups.push(buildSoftDelimitedGroup(code, tokens, openIdx, closeIdx, items))
+      }
+      for (const [s, e] of items) parseSegment(s, e)
+      return
+    }
+
     // `(...)`: check whether to skip single untyped arrow param or hugged single-arg call
     if (open.kind === SyntaxKind.OpenParenToken) {
       const nextAfterClose = tokens[closeIdx + 1]?.kind
@@ -422,11 +489,56 @@ function buildSoftDelimitedGroup(
   return { start: open.start, end: close.end, breaks }
 }
 
+function canOpenGeneric(tokens: readonly Token[], index: number): boolean {
+  const prev = tokens[index - 1]
+  if (!prev || prev.end !== tokens[index]!.start) return false
+  return tokenIsIdentifierOrKeyword(prev.kind) && !nonGenericBeforeLt.has(prev.kind)
+}
+
+function isValidGenericSpan(tokens: readonly Token[], openIdx: number, closeIdx: number, matches: ReadonlyMap<number, number>): boolean {
+  if (closeIdx <= openIdx + 1) return false
+  // A `>` immediately followed by `=` is `>=`; a `>` immediately followed by an
+  // identifier or literal (like `c>d` or `total>0`) is a comparison, not a generic.
+  const close = tokens[closeIdx]!
+  const after = tokens[closeIdx + 1]
+  if (after && close.end === after.start) {
+    if (
+      after.kind === SyntaxKind.EqualsToken ||
+      after.kind === SyntaxKind.Identifier ||
+      after.kind === SyntaxKind.NumericLiteral ||
+      after.kind === SyntaxKind.BigIntLiteral ||
+      after.kind === SyntaxKind.StringLiteral
+    ) {
+      return false
+    }
+  }
+  let sawExtends = false
+  let i = openIdx + 1
+  while (i < closeIdx) {
+    const closeNested = matches.get(i)
+    if (closeNested !== undefined && closeNested < closeIdx) {
+      i = closeNested + 1
+      continue
+    }
+    const tok = tokens[i]!
+    const kind = tok.kind
+    if (valueOnlyInsideGeneric.has(kind)) return false
+    if (kind === SyntaxKind.ExtendsKeyword) sawExtends = true
+    // Value ternary `a<b ? c : d>` has `?` without `extends` (unlike conditional types).
+    if (kind === SyntaxKind.QuestionToken && !sawExtends && tokens[i + 1]?.kind !== SyntaxKind.ColonToken) return false
+    // JSX attributes `<Foo a={1}>` put two bare identifiers side by side at top level.
+    if (kind === SyntaxKind.Identifier && tokens[i + 1]?.kind === SyntaxKind.Identifier) return false
+    i++
+  }
+  return true
+}
+
 function computeBracketMatches(tokens: readonly Token[]): Map<number, number> {
   const matches = new Map<number, number>()
   const stack: { idx: number; kind: SyntaxKind }[] = []
   for (let i = 0; i < tokens.length; i++) {
-    const kind = tokens[i]!.kind
+    const tok = tokens[i]!
+    const kind = tok.kind
     if (
       kind === SyntaxKind.OpenParenToken ||
       kind === SyntaxKind.OpenBraceToken ||
@@ -434,14 +546,23 @@ function computeBracketMatches(tokens: readonly Token[]): Map<number, number> {
       kind === SyntaxKind.TemplateHead
     ) {
       stack.push({ idx: i, kind })
-    } else if (kind === SyntaxKind.CloseParenToken && stack.at(-1)?.kind === SyntaxKind.OpenParenToken) {
-      matches.set(stack.pop()!.idx, i)
-    } else if (kind === SyntaxKind.CloseBraceToken && stack.at(-1)?.kind === SyntaxKind.OpenBraceToken) {
-      matches.set(stack.pop()!.idx, i)
-    } else if (kind === SyntaxKind.CloseBracketToken && stack.at(-1)?.kind === SyntaxKind.OpenBracketToken) {
-      matches.set(stack.pop()!.idx, i)
-    } else if (kind === SyntaxKind.TemplateTail && stack.at(-1)?.kind === SyntaxKind.TemplateHead) {
-      matches.set(stack.pop()!.idx, i)
+    } else if (kind === SyntaxKind.LessThanToken) {
+      if (canOpenGeneric(tokens, i)) stack.push({ idx: i, kind })
+    } else if (kind === SyntaxKind.GreaterThanToken && stack.at(-1)?.kind === SyntaxKind.LessThanToken) {
+      const openIdx = stack.pop()!.idx
+      if (isValidGenericSpan(tokens, openIdx, i, matches)) matches.set(openIdx, i)
+    } else if (kind === SyntaxKind.CloseParenToken) {
+      while (stack.at(-1)?.kind === SyntaxKind.LessThanToken) stack.pop()
+      if (stack.at(-1)?.kind === SyntaxKind.OpenParenToken) matches.set(stack.pop()!.idx, i)
+    } else if (kind === SyntaxKind.CloseBraceToken) {
+      while (stack.at(-1)?.kind === SyntaxKind.LessThanToken) stack.pop()
+      if (stack.at(-1)?.kind === SyntaxKind.OpenBraceToken) matches.set(stack.pop()!.idx, i)
+    } else if (kind === SyntaxKind.CloseBracketToken) {
+      while (stack.at(-1)?.kind === SyntaxKind.LessThanToken) stack.pop()
+      if (stack.at(-1)?.kind === SyntaxKind.OpenBracketToken) matches.set(stack.pop()!.idx, i)
+    } else if (kind === SyntaxKind.TemplateTail) {
+      while (stack.at(-1)?.kind === SyntaxKind.LessThanToken) stack.pop()
+      if (stack.at(-1)?.kind === SyntaxKind.TemplateHead) matches.set(stack.pop()!.idx, i)
     }
   }
   return matches
@@ -577,6 +698,36 @@ const binaryBreakKinds = new Set([
   SyntaxKind.QuestionQuestionToken,
   SyntaxKind.BarToken,
   SyntaxKind.AmpersandToken,
+])
+
+const typeBinaryBreakKinds = new Set([SyntaxKind.BarToken, SyntaxKind.AmpersandToken])
+
+const valueOnlyInsideGeneric = new Set([
+  SyntaxKind.AmpersandAmpersandToken,
+  SyntaxKind.BarBarToken,
+  SyntaxKind.QuestionQuestionToken,
+  SyntaxKind.EqualsEqualsToken,
+  SyntaxKind.EqualsEqualsEqualsToken,
+  SyntaxKind.ExclamationEqualsToken,
+  SyntaxKind.ExclamationEqualsEqualsToken,
+  SyntaxKind.LessThanEqualsToken,
+  SyntaxKind.GreaterThanEqualsToken,
+  SyntaxKind.PlusEqualsToken,
+  SyntaxKind.MinusEqualsToken,
+  SyntaxKind.SemicolonToken,
+])
+
+const nonGenericBeforeLt = new Set([
+  ...expressionKeywords,
+  SyntaxKind.IfKeyword,
+  SyntaxKind.ForKeyword,
+  SyntaxKind.WhileKeyword,
+  SyntaxKind.SwitchKeyword,
+  SyntaxKind.CatchKeyword,
+  SyntaxKind.FunctionKeyword,
+  SyntaxKind.ConstKeyword,
+  SyntaxKind.LetKeyword,
+  SyntaxKind.VarKeyword,
 ])
 
 const nonCallKeywords = new Set([

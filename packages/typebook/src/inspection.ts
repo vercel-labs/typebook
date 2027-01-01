@@ -1,7 +1,8 @@
 import path from 'node:path/posix'
 import MarkdownIt from 'markdown-it'
 import { SyntaxKind } from 'typescript/ast'
-import { comparable, displayTokens, formatDisplay } from './display-text.ts'
+import { renderReflowLines } from './code-reflow/render.ts'
+import { comparable, displayTokens, formatDisplay, normalizeCompilerDisplay } from './display-text.ts'
 import type { CodeHighlighterBase } from './highlight-core.ts'
 import { hoverLengths, type HoverBudget } from './hover-budget.ts'
 import { readLevels, type Levels } from './reading-levels.ts'
@@ -133,7 +134,7 @@ export async function nameInspection(
 }
 
 function view(level: number, display: NameDisplay, name: string, highlighter: CodeHighlighterBase): NameView {
-  const text = formatDisplay(display.text)
+  const text = normalizeCompilerDisplay(formatDisplay(display.text))
   return {
     level,
     partial: display.elided,
@@ -169,9 +170,31 @@ const memberContext = { before: 'class Preview { ', after: '\n}' }
  */
 function displayMarkup(text: string, name: string, category: string | undefined, highlighter: CodeHighlighterBase): string {
   const start = category !== undefined && memberCategories.has(category) ? memberStart(text, name) : undefined
-  if (start === undefined) return highlighter.html(text, 'typescript')
-  const context = { text: memberContext.before + text.slice(start) + memberContext.after, language: 'typescript' }
-  return highlighter.fragment(text, 'typescript', [], [{ start, end: text.length, offset: memberContext.before.length, context }])
+  if (typeof highlighter.stylesOf !== 'function') {
+    if (start === undefined) return highlighter.html(text, 'typescript')
+    const context = { text: memberContext.before + text.slice(start) + memberContext.after, language: 'typescript' }
+    return highlighter.fragment(text, 'typescript', [], [{ start, end: text.length, offset: memberContext.before.length, context }])
+  }
+  const styles =
+    start === undefined
+      ? highlighter.stylesOf(text, 'typescript')
+      : highlighter.fragmentStyles(text, 'typescript', [
+          {
+            start,
+            end: text.length,
+            offset: memberContext.before.length,
+            context: { text: memberContext.before + text.slice(start) + memberContext.after, language: 'typescript' },
+          },
+        ])
+  return renderReflowLines({
+    code: text,
+    language: 'typescript',
+    highlighter,
+    styles,
+    marks: [],
+    syntactic: true,
+    wrapLines: true,
+  }).join('\n')
 }
 
 const identifier = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u

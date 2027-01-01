@@ -1,3 +1,5 @@
+import { installInline, type InlineRegistration } from '@design-axioms/layout/inline'
+import inlineStyles from '@design-axioms/layout/inline.css'
 import { LitElement, html, nothing, unsafeCSS } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { classMap } from 'lit/directives/class-map.js'
@@ -31,6 +33,7 @@ export interface Inspection {
 @customElement('harness-type-inspector')
 export class TypeInspector extends LitElement {
   static override readonly styles = [
+    unsafeCSS(inlineStyles),
     unsafeCSS(styles),
     unsafeCSS(`:host { --inspection-columns: ${inspectionColumns.preview}; }`),
   ]
@@ -41,6 +44,12 @@ export class TypeInspector extends LitElement {
   @property({ type: Boolean, reflect: true, attribute: 'data-pending' }) accessor pending = false
   @state() accessor #target: HTMLElement | undefined
   #reading: InspectionReading<InspectionFragment> | undefined
+  #inlineReflow: { readonly pre: HTMLElement; readonly registration: InlineRegistration; readonly cleanup: () => void } | undefined
+
+  override connectedCallback(): void {
+    super.connectedCallback()
+    if (this.hasUpdated) this.#syncInlineReflow()
+  }
 
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
     if (!changed.has('inspection')) return
@@ -57,9 +66,72 @@ export class TypeInspector extends LitElement {
       )
   }
 
+  override updated(): void {
+    this.#syncInlineReflow()
+  }
+
   override disconnectedCallback(): void {
+    this.#disposeInlineReflow()
     this.#reading?.cancel()
     super.disconnectedCallback()
+  }
+
+  #disposeInlineReflow(): void {
+    this.#inlineReflow?.cleanup()
+    this.#inlineReflow?.registration.dispose()
+    this.#inlineReflow = undefined
+  }
+
+  #popoverBudgetWidth(pre: HTMLElement, rootInnerWidth: number, ch: number): number {
+    const hostMax = parseFloat(getComputedStyle(this).maxWidth)
+    if (!Number.isFinite(hostMax) || hostMax <= 0) return rootInnerWidth
+    const surface = this.renderRoot.querySelector<HTMLElement>('.surface')
+    const sig = pre.closest<HTMLElement>('.signature')
+    const surfaceCs = surface ? getComputedStyle(surface) : undefined
+    const sigCs = sig ? getComputedStyle(sig) : undefined
+    const borderAndScroll =
+      surface && surface.offsetWidth > 0
+        ? surface.offsetWidth - surface.clientWidth
+        : surfaceCs
+          ? parseFloat(surfaceCs.borderLeftWidth) + parseFloat(surfaceCs.borderRightWidth)
+          : 0
+    const padding = sigCs ? parseFloat(sigCs.paddingLeft) + parseFloat(sigCs.paddingRight) : 0
+    return Math.max(ch, hostMax - borderAndScroll - padding)
+  }
+
+  #syncInlineReflow(): void {
+    const pre = this.renderRoot.querySelector<HTMLElement>('.signature pre.highlighted')
+    if (pre && this.#inlineReflow?.pre === pre) return
+    this.#disposeInlineReflow()
+    if (!pre) return
+    const code = pre.querySelector<HTMLElement>('code')
+    if (!code || !code.querySelector('[data-axm-inline="group"]')) return
+    const lines = Array.from(code.querySelectorAll<HTMLElement>(':scope > .wl-l'))
+    if (lines.length === 0) return
+    const isPopover = this.hasAttribute('popover')
+    const registration = installInline(pre, {
+      mode: 'monospace',
+      lines,
+      // In popover mode (`width: max-content`), measure against the host's max-width
+      // budget rather than `pre`'s post-break width so breaking one line never feeds
+      // back into shrinking the budget for sibling lines or latching on viewport widen.
+      ...(isPopover && {
+        availableWidth: (_line, rootInnerWidth, ch) => this.#popoverBudgetWidth(pre, rootInnerWidth, ch),
+      }),
+    })
+    const listeners = new AbortController()
+    if (isPopover) {
+      const refresh = () => registration.refresh()
+      window.addEventListener('resize', refresh, { signal: listeners.signal })
+      this.addEventListener(
+        'toggle',
+        (event) => {
+          if ((event as ToggleEvent).newState === 'open') refresh()
+        },
+        { signal: listeners.signal },
+      )
+    }
+    this.#inlineReflow = { pre, registration, cleanup: () => listeners.abort() }
   }
 
   override render() {

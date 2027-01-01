@@ -56,6 +56,137 @@ export function formatDisplay(text: string): string {
   return result + between(text.slice(at), at === 0)
 }
 
+const lineBreakRe = /[\r\n\u2028\u2029]/
+
+/**
+ * Adaptive compiler-newline policy (RFC 0006):
+ * - Empty multi-line brace blocks (`{\n}`) collapse to `{}`.
+ * - Single-member multi-line brace blocks whose trimmed interior contains no
+ *   remaining line break and no `//` line comment (such as `output<T>`'s
+ *   `{ _zod: { output: any } }` or `z.ZodObject<{ text: z.ZodString }, ...>`)
+ *   collapse bottom-up onto one logical line so `LineDoc` keeps them compact on
+ *   wide popovers and breaks them cleanly when narrow.
+ * - Multi-member blocks (2+ lines, or wrapping a multi-member inner block) keep
+ *   their compiler hardlines so schemas and progressive expansions grow stably
+ *   downward. Unclosed `{` in truncated hovers are preserved verbatim.
+ */
+export function normalizeCompilerDisplay(source: string): string {
+  const chunks: string[][] = [[]]
+  const hasLineComment: boolean[] = [false]
+  const delimiters: ('brace' | 'template')[] = []
+  const push = (piece: string) => chunks[chunks.length - 1]!.push(piece)
+
+  const scanTemplate = (start: number): number => {
+    let i = start + 1
+    while (i < source.length) {
+      const c = source[i]!
+      if (c === '\\') {
+        i += 2
+        continue
+      }
+      if (c === '`') {
+        i++
+        break
+      }
+      if (c === '$' && source[i + 1] === '{') {
+        i += 2
+        delimiters.push('template')
+        break
+      }
+      i++
+    }
+    push(source.slice(start, i))
+    return i
+  }
+
+  let i = 0
+  while (i < source.length) {
+    const ch = source[i]!
+    const next = source[i + 1]
+
+    if (ch === '/' && next === '/') {
+      const start = i
+      i += 2
+      while (i < source.length && !lineBreakRe.test(source[i]!)) i++
+      push(source.slice(start, i))
+      hasLineComment[hasLineComment.length - 1] = true
+      continue
+    }
+
+    if (ch === '/' && next === '*') {
+      const start = i
+      const close = source.indexOf('*/', i + 2)
+      i = close === -1 ? source.length : close + 2
+      push(source.slice(start, i))
+      continue
+    }
+
+    if (ch === '"' || ch === "'") {
+      const start = i
+      i++
+      while (i < source.length) {
+        const c = source[i]!
+        if (c === '\\') {
+          i += 2
+          continue
+        }
+        if (c === ch) {
+          i++
+          break
+        }
+        if (lineBreakRe.test(c)) break
+        i++
+      }
+      push(source.slice(start, i))
+      continue
+    }
+
+    if (ch === '`') {
+      i = scanTemplate(i)
+      continue
+    }
+
+    if (ch === '{') {
+      delimiters.push('brace')
+      chunks.push([])
+      hasLineComment.push(false)
+      i++
+      continue
+    }
+
+    if (ch === '}') {
+      const kind = delimiters.pop()
+      if (kind === 'template') {
+        i = scanTemplate(i)
+        continue
+      }
+      if (kind === 'brace') {
+        const inner = chunks.pop()!.join('')
+        const commentInside = hasLineComment.pop()!
+        if (!commentInside && lineBreakRe.test(inner)) {
+          const trimmed = inner.trim()
+          if (trimmed.length === 0) push('{}')
+          else if (!lineBreakRe.test(trimmed)) push(`{ ${trimmed} }`)
+          else push(`{${inner}}`)
+        } else {
+          push(`{${inner}}`)
+        }
+        i++
+        continue
+      }
+    }
+
+    push(ch)
+    i++
+  }
+
+  while (chunks.length > 1) {
+    const tail = chunks.pop()!.join('')
+    push(`{${tail}`)
+  }
+  return chunks[0]!.join('')
+}
+
 const groupEnds = new Map([
   [SyntaxKind.OpenParenToken, SyntaxKind.CloseParenToken],
   [SyntaxKind.OpenBracketToken, SyntaxKind.CloseBracketToken],
