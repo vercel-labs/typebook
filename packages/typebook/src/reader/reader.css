@@ -1618,7 +1618,8 @@ axm-json,
 typebook-prose,
 typebook-json {
   font: inherit;
-  --axm-surface-secondary: var(--color-background-secondary);
+  --axm-text-link: var(--color-link);
+  --axm-surface-subtle: var(--color-background-secondary);
   --axm-font-sans: var(--code-ui-sans);
   --axm-font-mono: var(--code-ui-mono);
   --typebook-evidence-scheme: var(--code-ui-scheme);

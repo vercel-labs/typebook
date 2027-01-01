@@ -186,12 +186,27 @@ test.describe('bare <typebook-json> and <typebook-prose> on custom pages', () =>
     await expect(proseEl.locator('ins')).toContainText('sharper')
     expect(pageErrors).toEqual([])
 
-    // Verify bare elements inherit Typebook's theme tokens and track light/dark toggles.
+    // Verify bare elements inherit Typebook's solved theme tokens (including link accent & subtle surface) and track light/dark toggles.
     await page.evaluate(() => { document.documentElement.dataset.theme = 'light' })
-    const lightScheme = await jsonEl.evaluate((el) => getComputedStyle(el).getPropertyValue('--typebook-evidence-scheme').trim())
+    const lightTokens = await jsonEl.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const num = el.shadowRoot?.querySelector('.json-number')
+      const numColor = num ? getComputedStyle(num).color : ''
+      const borderColor = getComputedStyle(document.documentElement).getPropertyValue('--axm-border-interactive').trim()
+      return {
+        scheme: style.getPropertyValue('--typebook-evidence-scheme').trim(),
+        subtle: style.getPropertyValue('--axm-surface-subtle').trim(),
+        link: style.getPropertyValue('--axm-text-link').trim(),
+        numColor,
+        borderColor,
+      }
+    })
     const lightProseScheme = await proseEl.evaluate((el) => getComputedStyle(el).getPropertyValue('--typebook-evidence-scheme').trim())
-    expect(lightScheme).toBe('light')
+    expect(lightTokens.scheme).toBe('light')
     expect(lightProseScheme).toBe('light')
+    expect(lightTokens.subtle).not.toBe('')
+    expect(lightTokens.link).not.toBe('')
+    expect(lightTokens.numColor).not.toBe(lightTokens.borderColor)
 
     await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
     const darkScheme = await jsonEl.evaluate((el) => getComputedStyle(el).getPropertyValue('--typebook-evidence-scheme').trim())
