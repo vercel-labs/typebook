@@ -59,6 +59,11 @@ export type ClippedBudgetSchema = {
 }
 
 export const sampleSchema: ClippedBudgetSchema | undefined = undefined
+
+export const spacedRecord = {  alpha: 1,  beta: 2,  gamma: 3  }
+
+
+export const ok = true
 `
 
 const GUIDE = `---
@@ -92,9 +97,27 @@ const veryLongMarkdownExampleSourceLineForTestingScrollBehavior = { alpha: 1, be
 \`\`\`
 `
 
+const STYLES_SOURCE = `.card-container {
+  background: linear-gradient(90deg, var(--surface-primary), var(--surface-secondary), var(--surface-tertiary));
+}
+`
+
+const FOLDED_IMPORTS_SOURCE = `import { deliver, describeRoute, type Address, type DepotOptions, type Parcel, type Receipt } from './index.ts'
+import { type DigestAuthor, introduceDigest } from './reflow-example.ts'
+
+export function summarize(author: DigestAuthor, parcel: Parcel, address: Address): string {
+  void deliver
+  void describeRoute
+  void introduceDigest
+  return \`\${author.name} -> \${parcel.id} (\${address.street})\`
+}
+`
+
 test.use({
   written: {
     'src/reflow-example.ts': REFLOW_SOURCE,
+    'src/folded-imports.ts': FOLDED_IMPORTS_SOURCE,
+    'src/styles.css': STYLES_SOURCE,
     'documentation/onboarding/index.md': GUIDE,
   },
 })
@@ -372,4 +395,117 @@ test('popover inspector sizes indented lines accurately at desktop width without
   await page.keyboard.press('Enter')
   await expect(preview).toBeVisible()
   await expect.poll(() => preview.locator('.signature [data-axm-inline="group"][data-axm-inline-state="break"]').count()).toBe(0)
+})
+
+test('Files source listings reflow TS with Layer 2 and non-TS with Layer 1 while preserving gutter alignment, row height, Copy, and inline inspection', async ({ page, project }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto(`${project.origin}files/src/reflow-example.ts.html`)
+  await page.evaluate(() => document.fonts.ready)
+
+  const pre = page.locator('.source-listing > pre.highlighted')
+  await expect.poll(() => pre.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await expect.poll(() => pre.locator('[data-axm-inline="group"][data-axm-inline-state="break"]').count()).toBeGreaterThan(0)
+
+  // Track DOM identity of an inspectable span across viewport resizes.
+  await pre.evaluate((el) => {
+    ;(window as Window & { __sourceToken?: Element | null }).__sourceToken = el.querySelector('.inspectable[data-at]')
+  })
+
+  // Wrapped rows keep their line number pinned to line 1, keep continuation lines
+  // strictly right of the gutter, and keep single-line and empty rows at 1lh.
+  const rowGeometry = await pre.evaluate((el) => {
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
+    const rows = [...el.querySelectorAll<HTMLElement>('.source-line')]
+    const wrappedRow = rows.find(
+      (row) => row.querySelector('[data-axm-inline="group"][data-axm-inline-state="break"]') && row.getBoundingClientRect().height > lineHeight * 1.6,
+    )
+    const singleRow = rows.find((row) => (row.querySelector('.line-text')?.textContent ?? '') === 'export const ok = true')
+    const emptyRow = rows.find((row) => (row.querySelector('.line-text')?.textContent ?? '') === '')
+    if (!wrappedRow || !singleRow || !emptyRow) return null
+    const numBox = wrappedRow.querySelector('.line-number')!.getBoundingClientRect()
+    const wlBox = wrappedRow.querySelector('.wl-l')!.getBoundingClientRect()
+    const singleBox = singleRow.getBoundingClientRect()
+    const emptyBox = emptyRow.getBoundingClientRect()
+    return {
+      lineHeight,
+      numTopDelta: Math.abs(numBox.top - wlBox.top),
+      textStartsAtOrRightOfGutter: wlBox.left >= numBox.right - 0.5,
+      wrappedHeight: wlBox.height,
+      singleHeight: singleBox.height,
+      emptyHeight: emptyBox.height,
+    }
+  })
+  expect(rowGeometry).not.toBeNull()
+  expect(rowGeometry!.numTopDelta).toBeLessThan(2)
+  expect(rowGeometry!.textStartsAtOrRightOfGutter).toBe(true)
+  expect(rowGeometry!.wrappedHeight).toBeGreaterThan(rowGeometry!.lineHeight * 1.6)
+  expect(rowGeometry!.singleHeight).toBeGreaterThanOrEqual(rowGeometry!.lineHeight - 1)
+  expect(rowGeometry!.singleHeight).toBeLessThan(rowGeometry!.lineHeight * 1.5)
+  expect(rowGeometry!.emptyHeight).toBeGreaterThanOrEqual(rowGeometry!.lineHeight - 1)
+  expect(rowGeometry!.emptyHeight).toBeLessThan(rowGeometry!.lineHeight * 1.5)
+
+  // Manual multi-line selection preserves line breaks and consecutive blank lines.
+  const selectedText = await pre.evaluate((el) => {
+    const rows = [...el.querySelectorAll<HTMLElement>('.source-line')]
+    const startRow = rows.find((row) => row.querySelector('.line-text')?.textContent?.includes('sampleSchema'))
+    const endRow = rows.find((row) => row.querySelector('.line-text')?.textContent?.includes('export const ok = true'))
+    if (!startRow || !endRow) return ''
+    const range = document.createRange()
+    range.setStart(startRow.querySelector('.line-text')!, 0)
+    const endText = endRow.querySelector('.line-text')!
+    range.setEnd(endText, endText.childNodes.length)
+    const sel = window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+    const text = sel.toString()
+    sel.removeAllRanges()
+    return text
+  })
+  expect(selectedText).toContain('undefined\n\nexport const spacedRecord')
+  expect(selectedText).toContain('}\n\n\nexport const ok = true')
+
+  // Copy button returns exact original source even with differing flat/source break whitespace (`{  alpha: 1, ...  }`).
+  expect(await pre.locator('[data-axm-inline="source"]').count()).toBeGreaterThan(0)
+  const copied = await captureCopy(page, page.getByRole('button', { name: 'Copy complete source' }))
+  expect(copied).toBe(REFLOW_SOURCE)
+
+  // Inline inspector mounts cleanly right after a wrapped source line at 390px.
+  const tok = pre.locator('.inspectable[data-at]', { hasText: 'introduceDigest' }).first()
+  await tok.focus()
+  const preview = page.locator('harness-type-inspector:popover-open')
+  await expect(preview).toBeVisible()
+  await preview.getByRole('button', { name: 'Show full type' }).click()
+  const inlineInspector = page.locator('harness-type-inspector[data-mode="inline"]')
+  await expect(inlineInspector).toBeVisible()
+  expect(await inlineInspector.evaluate((el) => el.previousElementSibling?.classList.contains('source-line'))).toBe(true)
+  await page.keyboard.press('Escape')
+
+  // Widening to desktop unbreaks lines cleanly without replacing inspectable DOM nodes.
+  const brokenAt390 = await pre.locator('[data-axm-inline="group"][data-axm-inline-state="break"]').count()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(() => pre.locator('[data-axm-inline="group"][data-axm-inline-state="break"]').count()).toBeLessThan(brokenAt390)
+  expect(await pre.evaluate((el) => el.querySelector('.inspectable[data-at]') === (window as Window & { __sourceToken?: Element | null }).__sourceToken)).toBe(true)
+
+  // Non-TS Files page gets Layer 1 hanging-indent wrapping with zero overflow and exact Copy.
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto(`${project.origin}files/src/styles.css.html`)
+  await page.evaluate(() => document.fonts.ready)
+  const cssPre = page.locator('.source-listing > pre.highlighted')
+  await expect.poll(() => cssPre.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await expect(cssPre.locator('[data-axm-inline="group"]')).toHaveCount(0)
+  await expect(cssPre.locator('#L2 .wl-l')).toHaveCount(1)
+  expect(await captureCopy(page, page.getByRole('button', { name: 'Copy complete source' }))).toBe(STYLES_SOURCE)
+
+  // Expanding a collapsed import fold on a Files page reflows the newly revealed long import line with zero overflow.
+  await page.goto(`${project.origin}files/src/folded-imports.ts.html`)
+  await page.evaluate(() => document.fonts.ready)
+  const foldedPre = page.locator('.source-listing > pre.highlighted.has-import-fold')
+  await expect(foldedPre).toBeVisible()
+  const toggle = foldedPre.locator('[data-import-toggle]')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(() => foldedPre.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await expect.poll(() => foldedPre.locator('#L1 [data-axm-inline="group"][data-axm-inline-state="break"]').count()).toBeGreaterThan(0)
+  expect(await captureCopy(page, page.getByRole('button', { name: 'Copy complete source' }))).toBe(FOLDED_IMPORTS_SOURCE)
 })

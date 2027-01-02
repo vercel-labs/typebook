@@ -7,6 +7,7 @@ import { renderMarkdown, type LinkContext } from '../src/guides.ts'
 import { bundleAssets } from '../src/development-reader.ts'
 import { CodeHighlighter } from '../src/highlight.ts'
 import { renderSourcePage } from '../src/render/pages.ts'
+import { writeProject } from './support/rendered-pages.ts'
 
 let highlighter: CodeHighlighter
 let context: LinkContext
@@ -100,14 +101,42 @@ test('twoslash inspectable spans, callouts, highlights, and import folds survive
   assert.equal(copied(html.match(/<pre class="highlighted has-import-fold"><code>([\s\S]*?)<\/code><\/pre>/)![1]!), expectedCopy)
 })
 
-test('non-TS code blocks get Layer 1 hanging-indent without Wadler-Lindig groups, and Files source listings stay untouched', () => {
+test('non-TS code blocks get Layer 1 hanging-indent without Wadler-Lindig groups, and Files source pages reflow TS with Layer 2 and non-TS with Layer 1', async () => {
   const jsonHtml = renderMarkdown('```json\n{\n  "scripts": {\n    "build": "node build.mjs"\n  }\n}\n```\n', context).html
   assert.match(jsonHtml, /class="wl-l" style="--wl-lead:4ch;--wl-cont:4ch"><span class="wl-indent">    <\/span>/)
   assert.doesNotMatch(jsonHtml, /data-axm-inline="group"/)
   assert.equal(copied(jsonHtml.match(/<pre class="highlighted"[^>]*><code>([\s\S]*?)<\/code><\/pre>/)![1]!), '{\n  "scripts": {\n    "build": "node build.mjs"\n  }\n}')
 
-  const sourcePage = renderSourcePage('src/a.ts', ['export const x = 1', ''], true).text
-  assert.doesNotMatch(sourcePage, /class="wl-l"|data-axm-inline="group"/)
+  // Low-level renderSourcePage preserves pre-rendered lines verbatim.
+  const rawSourcePage = renderSourcePage('src/a.ts', ['export const x = 1', ''], true).text
+  assert.doesNotMatch(rawSourcePage, /class="wl-l"|data-axm-inline="group"/)
+
+  // Real Files pages render TS through Layer 1 + Layer 2 and non-TS through Layer 1 only.
+  const tsSource = 'export function pair(left: { alpha: string; beta: number }, right: { gamma: boolean }): string {\n  return `${left.alpha}:${right.gamma}`\n}\n'
+  const cssSource = '.panel {\n  border-color: var(--accent);\n}\n'
+  const project = await writeProject('files-reflow', ['src/index.ts'], {
+    'src/index.ts': tsSource,
+    'src/theme.css': cssSource,
+  })
+  try {
+    const tsPage = (await project.site.page('files/src/index.ts.html')).value
+    assert.ok(tsPage?.kind === 'page' && tsPage.found)
+    assert.match(tsPage.main, /class="source-line" id="L1"[\s\S]*?class="wl-l"[\s\S]*?data-axm-inline="group"/)
+    assert.match(tsPage.main, /class="inspectable"[^>]*data-at="\d+"/)
+    const tsLineTexts = [...parseFragment(tsPage.main).childNodes]
+    assert.ok(tsLineTexts.length > 0)
+    const tsLines = [...tsPage.main.matchAll(/<span class="line-text">([\s\S]*?)<\/span>\n<\/span>/g)].map((m) => copied(m[1]!))
+    assert.deepEqual(tsLines, tsSource.trimEnd().split('\n'))
+
+    const cssPage = (await project.site.page('files/src/theme.css.html')).value
+    assert.ok(cssPage?.kind === 'page' && cssPage.found)
+    assert.match(cssPage.main, /class="source-line" id="L2"[\s\S]*?class="wl-l" style="--wl-lead:2ch;--wl-cont:2ch"/)
+    assert.doesNotMatch(cssPage.main, /data-axm-inline="group"/)
+    const cssLines = [...cssPage.main.matchAll(/<span class="line-text">([\s\S]*?)<\/span>\n<\/span>/g)].map((m) => copied(m[1]!))
+    assert.deepEqual(cssLines, cssSource.trimEnd().split('\n'))
+  } finally {
+    await project.close()
+  }
 })
 
 test('regex literals after return, throw, and expression keywords are not split as groups or delimiters', () => {
@@ -161,7 +190,7 @@ test('line-leading ternary continuations avoid out-of-bounds reads and reflow cl
   assert.equal(copied(html.match(/<pre class="highlighted"><code>([\s\S]*?)<\/code><\/pre>/)![1]!), ternaryCode)
 })
 
-test('breaks with differing flat/source whitespace emit data-axm-inline="source" and uncopied flat text, and inline.css is scoped to .code-block', async () => {
+test('breaks with differing flat/source whitespace emit data-axm-inline="source" and uncopied flat text, and inline.css is scoped to .code-block and .source-listing', async () => {
   const spacedObject = 'const obj = {  alpha: 1,  beta: 2  }'
   const html = renderMarkdown(`\`\`\`ts\n${spacedObject}\n\`\`\`\n`, context).html
   const codeHtml = html.match(/<pre class="highlighted"><code>([\s\S]*?)<\/code><\/pre>/)![1]!
@@ -170,7 +199,7 @@ test('breaks with differing flat/source whitespace emit data-axm-inline="source"
 
   const assets = await bundleAssets({ sourcemap: false })
   const css = assets.get('reader.css')!.body.toString('utf8')
-  assert.match(css, /@layer axm\.layout\s*\{\s*@scope \(\.code-block\) to \(\.axm-specimen\)\s*\{[\s\S]*\[data-axm-inline=group\][\s\S]*\[data-axm-inline=source\]/)
+  assert.match(css, /@layer axm\.layout\s*\{\s*@scope \(\.code-block, \.source-listing\) to \(\.axm-specimen\)\s*\{[\s\S]*\[data-axm-inline=group\][\s\S]*\[data-axm-inline=source\]/)
 })
 
 test('multi-line signatures with an unmatched opener break at the opener and commas, and preserve canonical Copy', () => {

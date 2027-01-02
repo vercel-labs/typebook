@@ -319,6 +319,18 @@ test.describe('a preview stays within the window', () => {
   async function cutByListing(page: Page, name: Locator, edge: 'left' | 'right'): Promise<void> {
     await name.evaluate((element, edge) => {
       const pre = element.closest('pre')!
+      // Responsive source-listing reflow wraps ordinary lines to fit the viewport.
+      // Put this listing in flat unwrapped measurement mode when needed so popover
+      // clamping and scroll-following stay tested for scrollports that do overflow.
+      const code = pre.querySelector<HTMLElement>('code')
+      const line = element.closest<HTMLElement>('.source-line')
+      if (line) {
+        line.setAttribute('data-axm-measuring', 'flat')
+        line.style.whiteSpace = 'pre'
+      }
+      if (code) {
+        code.style.minWidth = `${Math.ceil(pre.clientWidth * 3)}px`
+      }
       pre.scrollLeft = 0
       const target = element.getBoundingClientRect()
       const port = pre.getBoundingClientRect()

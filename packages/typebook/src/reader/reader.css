@@ -1880,15 +1880,20 @@ pre.signature:focus-visible {
 .code-block pre {
   padding: 12px 16px 16px;
 }
-/* Layer 1 (0-JS hanging-indent) & Layer 2 (Wadler-Lindig inline-Switcher) for guide code blocks. */
+/* Layer 1 (0-JS hanging-indent) & Layer 2 (Wadler-Lindig inline-Switcher) for guide code blocks and Files source listings. */
 .code-block > pre.highlighted {
   position: relative;
   tab-size: 2;
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
-.code-block > pre.highlighted:not(.has-import-fold) > code {
+.code-block > pre.highlighted:not(.has-import-fold) > code,
+.source-listing > pre.highlighted:not(.has-import-fold) > code {
   display: block;
+}
+.source-listing > pre.highlighted {
+  position: relative;
+  tab-size: 2;
 }
 .wl-l {
   display: inline-block;
@@ -2411,11 +2416,20 @@ axiomatic-layout:has(> .api-index) {
 /* Source pages: native line destinations. Each row is one line, empty ones included. */
 .source-line {
   display: block;
+  position: relative;
+  padding-inline-start: 3.5em;
   min-height: 1lh;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
   scroll-margin-top: calc(var(--header-height) + 2rem);
 }
 .source-line:target {
   background: light-dark(#fff8c5, #3b3520);
+}
+.source-line > .line-number {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0;
 }
 .line-number {
   display: inline-block;
@@ -2425,6 +2439,7 @@ axiomatic-layout:has(> .api-index) {
   text-align: right;
   text-decoration: none;
   user-select: none;
+  -webkit-user-select: none;
 }
 .page-title h1 code {
   font-size: 0.8em;
