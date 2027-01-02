@@ -1,4 +1,5 @@
 import { leadingImportLines } from './import-lines.ts'
+import { renderReflowLines } from './code-reflow/render.ts'
 import { selectDeclaration } from '@typebook/declaration-selection'
 import { requireSelection, selectionKey } from './declaration-selection.ts'
 import { execFileSync } from 'node:child_process'
@@ -572,11 +573,19 @@ export class DocumentationSite extends QuerySite {
     if (this.tree.read(file).text === undefined) return { ...missing(url, navigation), section: 'files' }
     const text = readText(this.tree, reads, file)
     const code = text.replace(/(?:\r\n|[\r\n\u2028\u2029])$/, '')
+    const inspectable = inspectableLanguage(path.extname(file).slice(1))
     // Names are found lexically, so offering them never asks the compiler.
-    const names = inspectableLanguage(path.extname(file).slice(1)) ? fileNames(code) : []
+    const names = inspectable ? fileNames(code) : []
     // Included files with no recognized language are shown as plain text.
-    const lines = this.highlighter.lines(code, sourceLanguage(file), names)
-    const leading = inspectableLanguage(path.extname(file).slice(1)) ? leadingImportLines(code) : undefined
+    const lines = renderReflowLines({
+      code,
+      language: sourceLanguage(file),
+      highlighter: this.highlighter,
+      marks: names,
+      syntactic: inspectable,
+      wrapLines: true,
+    })
+    const leading = inspectable ? leadingImportLines(code) : undefined
     const imports = leading && leading.end > leading.start ? { lines: leading, summary: this.highlighter.lines(leading.collapsed, sourceLanguage(file)).join('') } : undefined
     const views = files.pairs.viewsFor(file).map((view) => ({
       href: relativeUrl(url, pagePaths.sourceFile(view.file)),

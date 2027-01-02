@@ -117,7 +117,7 @@ test('bundled reader.css declares unified @layer order, hoists @property, scopes
   assert.match(css, /@layer axm\.layout \{\n@scope \(axiomatic-layout\) to \(\.axm-specimen\) \{/)
   assert.match(css, /:scope, axiomatic-layout \{\n\s*display: block;\n\s*container-type: inline-size;/)
   assert.match(css, /@layer axm\.layout \{\n@scope \(\[data-source-explorer\]\) to \(\.axm-specimen\) \{/)
-  assert.match(css, /@layer axm\.layout \{\n@scope \(\.code-block\) to \(\.axm-specimen\) \{/)
+  assert.match(css, /@layer axm\.layout \{\n@scope \(\.code-block, \.source-listing\) to \(\.axm-specimen\) \{/)
   assert.match(css, /@layer axm\.layout \{\n@scope \(:root\) to \(\.axm-specimen\) \{[\s\S]*?:where\(axiomatic-scroll\)/)
 
   // (c) Standalone shell.css [data-axm=Shell i] is scoped to :where(.page-layout)[data-axm="Shell" i].

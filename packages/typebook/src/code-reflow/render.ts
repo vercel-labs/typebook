@@ -17,7 +17,8 @@ export interface RenderCodeLinesOptions {
 }
 
 /**
- * Renders code lines for guide `.code-block` panels and type-inspector signatures:
+ * Renders code lines for guide `.code-block` panels, Files `.source-listing`
+ * pages, and type-inspector signatures:
  * - Layer 1 (universal 0-JS hanging-indent): wraps each line in `.wl-l` with
  *   `--wl-lead` / `--wl-cont` columns and `.wl-indent` leading whitespace.
  * - Layer 2 (build-time Wadler-Lindig for TS/JS): emits `[data-axm-inline="group"]`

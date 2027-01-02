@@ -294,7 +294,7 @@ function copiedText(button: HTMLButtonElement): string {
     const panel = button.closest('.code-block, [data-json-block]') ?? button.closest('[data-source-explorer]')?.querySelector('[data-file-panel]:not([hidden])')
     return codeText(panel?.querySelector('[data-json-panel="source"] pre') ?? panel?.querySelector('pre'))
   }
-  const lines = [...(button.closest('.source-listing')?.querySelectorAll('.source-line .line-text') ?? [])].map((line) => line.textContent ?? '')
+  const lines = [...(button.closest('.source-listing')?.querySelectorAll('.source-line .line-text') ?? [])].map((line) => codeText(line))
   return lines.length ? `${lines.join('\n')}\n` : ''
 }
 

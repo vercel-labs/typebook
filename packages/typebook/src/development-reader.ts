@@ -570,11 +570,11 @@ async function coreLayoutStylesheet(): Promise<string> {
 
 /**
  * Inline Switcher layout rules from `@design-axioms/layout/inline.css`, scoped
- * strictly to `.code-block` so guide prose and authored examples stay isolated.
+ * to `.code-block` and `.source-listing` so guide prose and authored examples stay isolated.
  */
 async function inlineLayoutStylesheet(): Promise<string> {
   const published = await readFile(fileURLToPath(import.meta.resolve('@design-axioms/layout/inline.css')), 'utf8')
-  return scopeLayoutStylesheet(published, '.code-block')
+  return scopeLayoutStylesheet(published, '.code-block, .source-listing')
 }
 
 /**
